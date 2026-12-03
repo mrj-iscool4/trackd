@@ -24,6 +24,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: `${siteConfig.name} — Coming Soon`,
   description: siteConfig.description,
+  other: {
+  "google-adsense-account": "ca-pub-7856126598849446",
+},
 };
 
 export default function RootLayout({
