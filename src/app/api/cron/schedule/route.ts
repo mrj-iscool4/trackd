@@ -10,13 +10,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
 
-// ─────────────────────────────────────
-// AUTHORISATION
-// ─────────────────────────────────────
-
 function isAuthorised(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
-  const authorization = request.headers.get("authorization");
+
+  const authorization =
+    request.headers.get("authorization");
 
   if (!secret || !authorization) {
     return false;
@@ -25,18 +23,14 @@ function isAuthorised(request: NextRequest): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(authorization);
 
-  if (expected.length !== received.length) {
-    return false;
-  }
-
-  return timingSafeEqual(expected, received);
+  return (
+    expected.length === received.length &&
+    timingSafeEqual(expected, received)
+  );
 }
 
-// ─────────────────────────────────────
-// CRON HANDLER
-// ─────────────────────────────────────
-
 export async function GET(request: NextRequest) {
+
   const headers = {
     "Cache-Control": "no-store",
   };
@@ -55,11 +49,12 @@ export async function GET(request: NextRequest) {
   }
 
   let seasons: unknown = null;
-  let seasonError: string | null = null;
+  let notifications: unknown = null;
 
-  // ───────────────────────────────────
-  // PROCESS COMPETITIVE SEASONS
-  // ───────────────────────────────────
+  let seasonError: string | null = null;
+  let notificationError: string | null = null;
+
+  // COMPETITIVE SEASONS
 
   try {
     if (
@@ -71,9 +66,7 @@ export async function GET(request: NextRequest) {
         "process_competitive_seasons"
       );
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       seasons = {
         enabled: true,
@@ -82,52 +75,24 @@ export async function GET(request: NextRequest) {
     } else {
       seasons = {
         enabled: false,
-        message: "Automatic season processing disabled.",
       };
     }
   } catch (error) {
-    console.error(
-      "[CRON] Season processing failed:",
-      error
-    );
+    console.error("[CRON] Season processing failed:", error);
 
     seasonError =
       "Unable to process competitive seasons.";
   }
 
-  // ───────────────────────────────────
-  // PROCESS DAILY CHALLENGES
-  // ───────────────────────────────────
+  // DAILY CHALLENGES
+
+  let scheduler: Awaited<ReturnType<typeof runScheduler>>;
 
   try {
-    const scheduler = await runScheduler();
+    scheduler = await runScheduler();
 
-    const success =
-      scheduler.success && seasonError === null;
-
-    const status =
-      scheduler.status === "failed" ||
-      seasonError !== null
-        ? 500
-        : 200;
-
-    return NextResponse.json(
-      {
-        ...scheduler,
-        success,
-        seasons,
-        seasonError,
-      },
-      {
-        status,
-        headers,
-      }
-    );
   } catch (error) {
-    console.error(
-      "[CRON] Scheduler execution failed:",
-      error
-    );
+    console.error("[CRON] Scheduler failed:", error);
 
     return NextResponse.json(
       {
@@ -142,4 +107,57 @@ export async function GET(request: NextRequest) {
       }
     );
   }
+
+  // AUTOMATIC NOTIFICATIONS
+
+  try {
+    if (
+      process.env.AUTOMATIC_NOTIFICATIONS_ENABLED === "true"
+    ) {
+      const supabase = createAdminClient();
+
+      const { data, error } = await supabase.rpc(
+        "process_automatic_notifications"
+      );
+
+      if (error) throw error;
+
+      notifications = {
+        enabled: true,
+        result: data,
+      };
+    } else {
+      notifications = {
+        enabled: false,
+      };
+    }
+  } catch (error) {
+    console.error("[CRON] Notification processing failed:", error);
+
+    notificationError =
+      "Unable to process automatic notifications.";
+  }
+
+  const failed =
+    scheduler.status === "failed" ||
+    seasonError !== null ||
+    notificationError !== null;
+
+  return NextResponse.json(
+    {
+      ...scheduler,
+
+      success: scheduler.success && !failed,
+
+      seasons,
+      seasonError,
+
+      notifications,
+      notificationError,
+    },
+    {
+      status: failed ? 500 : 200,
+      headers,
+    }
+  );
 }

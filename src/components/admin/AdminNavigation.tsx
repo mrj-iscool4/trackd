@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Music,
   Users,
+  Bell,
   Trophy,
   ClipboardList,
   CalendarClock,
@@ -38,6 +39,12 @@ const NAVIGATION = [
   name: "Seasons",
   href: "/admin/seasons",
   icon: Trophy,
+  enabled: true,
+},
+{
+  name: "Notifications",
+  href: "/staff/notifications",
+  icon: Bell,
   enabled: true,
 },
   {

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useId } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useId,
+} from "react";
+
 import Link from "next/link";
 
 import {
@@ -18,8 +24,10 @@ import Avatar from "@/components/ui/Avatar";
 import RoleBadge from "@/components/ui/RoleBadge";
 import TitleBadge from "@/components/ui/TitleBadge";
 import LevelProgress from "@/components/ui/LevelProgress";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 import { logout } from "@/app/auth/actions";
+
 import type { User } from "@/types/user";
 
 // ─────────────────────────────────────────
@@ -47,6 +55,12 @@ const disabledItemClass = `
   cursor-not-allowed opacity-40
 `;
 
+const staffItemClass = `
+  flex w-full items-center gap-3 rounded-md
+  px-3 py-2.5 text-sm font-medium text-red-400
+  transition-colors hover:bg-red-500/10
+`;
+
 // ─────────────────────────────────────────
 // COMPONENT
 // ─────────────────────────────────────────
@@ -61,8 +75,23 @@ export default function UserProfile({
 
   const dropdownId = useId();
 
-  // Close the dropdown when clicking outside
-  // or pressing Escape.
+  // ───────────────────────────────────────
+  // PERMISSIONS
+  // ───────────────────────────────────────
+
+  const isOwner =
+    user.setupCompleted && user.role === "owner";
+
+  const canManageNotifications =
+    user.setupCompleted &&
+    (
+      user.role === "owner" ||
+      user.role === "administrator"
+    );
+
+  // ───────────────────────────────────────
+  // DROPDOWN HANDLING
+  // ───────────────────────────────────────
 
   useEffect(() => {
     if (!open) return;
@@ -92,20 +121,16 @@ export default function UserProfile({
     };
   }, [open]);
 
+  function closeMenu() {
+    setOpen(false);
+  }
+
   return (
     <div className="flex items-center gap-4">
 
       {/* ── Notifications ── */}
 
-      <button
-        type="button"
-        disabled
-        title="Notifications — coming soon"
-        aria-label="Notifications — coming soon"
-        className="hidden size-10 items-center justify-center rounded-lg text-muted opacity-40 sm:flex"
-      >
-        <Bell size={20} />
-      </button>
+      <NotificationBell key={user.id} />
 
       {/* Separator */}
 
@@ -134,8 +159,6 @@ export default function UserProfile({
           `}
         >
 
-          {/* Reusable profile picture */}
-
           <Avatar
             src={user.avatar}
             name={user.displayName}
@@ -146,6 +169,7 @@ export default function UserProfile({
           {/* Display information */}
 
           <div className="hidden min-w-0 text-left sm:block">
+
             <p className="max-w-40 truncate text-sm font-semibold">
               {user.displayName}
             </p>
@@ -156,6 +180,7 @@ export default function UserProfile({
                 size="sm"
               />
             </div>
+
           </div>
 
           {/* Dropdown indicator */}
@@ -179,7 +204,8 @@ export default function UserProfile({
             className="
               absolute right-0 top-full z-50 mt-3
               w-72 max-w-[calc(100vw-2rem)]
-              overflow-hidden rounded-xl
+              max-h-[calc(100dvh-6rem)]
+              overflow-y-auto rounded-xl
               border border-border bg-surface
               shadow-xl
             "
@@ -190,6 +216,7 @@ export default function UserProfile({
             <div className="border-b border-border p-4">
 
               <div className="flex items-center gap-3">
+
                 <Avatar
                   src={user.avatar}
                   name={user.displayName}
@@ -198,6 +225,7 @@ export default function UserProfile({
                 />
 
                 <div className="min-w-0 flex-1">
+
                   <p className="truncate text-sm font-semibold">
                     {user.displayName}
                   </p>
@@ -205,12 +233,15 @@ export default function UserProfile({
                   <p className="mt-1 truncate text-xs text-muted">
                     @{user.username}
                   </p>
+
                 </div>
+
               </div>
 
               {/* Account role and equipped title */}
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
+
                 <RoleBadge
                   role={user.role}
                   variant="badge"
@@ -224,6 +255,7 @@ export default function UserProfile({
                     size="sm"
                   />
                 )}
+
               </div>
 
               {/* Player progression */}
@@ -231,7 +263,9 @@ export default function UserProfile({
               <div className="mt-4 rounded-lg border border-border bg-background p-3">
 
                 <div className="mb-4 flex items-center justify-between">
+
                   <div className="flex items-center gap-2">
+
                     <Zap
                       size={15}
                       className="text-primary"
@@ -240,11 +274,13 @@ export default function UserProfile({
                     <span className="text-xs text-muted">
                       Total XP
                     </span>
+
                   </div>
 
                   <span className="text-sm font-semibold tabular-nums">
                     {user.xp.toLocaleString("en-GB")}
                   </span>
+
                 </div>
 
                 <LevelProgress
@@ -253,6 +289,7 @@ export default function UserProfile({
                 />
 
               </div>
+
             </div>
 
             {/* ── Account navigation ── */}
@@ -262,7 +299,7 @@ export default function UserProfile({
               {user.setupCompleted ? (
                 <Link
                   href={`/profile/${user.username}`}
-                  onClick={() => setOpen(false)}
+                  onClick={closeMenu}
                   className={menuItemClass}
                 >
                   <UserRound size={17} />
@@ -271,7 +308,7 @@ export default function UserProfile({
               ) : (
                 <Link
                   href="/account/setup"
-                  onClick={() => setOpen(false)}
+                  onClick={closeMenu}
                   className={`
                     ${menuItemClass}
                     font-medium text-primary
@@ -282,35 +319,46 @@ export default function UserProfile({
                 </Link>
               )}
 
-              {/* Titles — awaiting implementation */}
+              {/* Titles */}
 
-{user.setupCompleted ? (
-  <Link
-    href="/account/titles"
-    onClick={() => setOpen(false)}
-    className={menuItemClass}
-  >
-    <Trophy size={17} />
-    My titles
-  </Link>
-) : (
-  <button
-    type="button"
-    disabled
-    title="Complete your profile first"
-    className={disabledItemClass}
-  >
-    <Trophy size={17} />
-    My titles
-  </button>
-)}
+              {user.setupCompleted ? (
+                <Link
+                  href="/account/titles"
+                  onClick={closeMenu}
+                  className={menuItemClass}
+                >
+                  <Trophy size={17} />
+                  My titles
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Complete your profile first"
+                  className={disabledItemClass}
+                >
+                  <Trophy size={17} />
+                  My titles
+                </button>
+              )}
+
+              {/* Notifications */}
+
+              <Link
+                href="/notifications"
+                onClick={closeMenu}
+                className={menuItemClass}
+              >
+                <Bell size={17} />
+                Notifications
+              </Link>
 
               {/* Account settings */}
 
               {user.setupCompleted ? (
                 <Link
                   href="/account/settings"
-                  onClick={() => setOpen(false)}
+                  onClick={closeMenu}
                   className={menuItemClass}
                 >
                   <Settings size={17} />
@@ -330,32 +378,50 @@ export default function UserProfile({
 
             </div>
 
-            {/* ── Administration ── */}
+            {/* ── Staff administration ── */}
 
-            {user.role === "owner" && (
-  <>
-    <div className="my-2 border-t border-border" />
+            {(isOwner || canManageNotifications) && (
+              <div className="space-y-1 border-t border-border p-2">
 
-    <Link
-      href="/admin"
-      onClick={() => setOpen(false)}
-      className="
-        flex w-full items-center gap-3
-        rounded-md px-3 py-2.5
-        text-sm font-medium text-red-400
-        transition-colors hover:bg-red-500/10
-      "
-    >
-      <ShieldCheck size={17} />
-      Administration
-    </Link>
-  </>
-)}
+                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-subtle">
+                  Staff tools
+                </p>
+
+                {/* Owner-only administration */}
+
+                {isOwner && (
+                  <Link
+                    href="/admin"
+                    onClick={closeMenu}
+                    className={staffItemClass}
+                  >
+                    <ShieldCheck size={17} />
+                    Administration
+                  </Link>
+                )}
+
+                {/* Owner and Administrator notifications */}
+
+                {canManageNotifications && (
+                  <Link
+                    href="/staff/notifications"
+                    onClick={closeMenu}
+                    className={staffItemClass}
+                  >
+                    <Bell size={17} />
+                    Notification management
+                  </Link>
+                )}
+
+              </div>
+            )}
 
             {/* ── Sign out ── */}
 
             <div className="border-t border-border p-2">
+
               <form action={logout}>
+
                 <button
                   type="submit"
                   className="
@@ -369,12 +435,16 @@ export default function UserProfile({
                   <LogOut size={17} />
                   Sign out
                 </button>
+
               </form>
+
             </div>
 
           </div>
         )}
+
       </div>
+
     </div>
   );
 }
