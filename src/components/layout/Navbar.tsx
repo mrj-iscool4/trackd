@@ -3,8 +3,7 @@ import Link from "next/link";
 
 import { getCurrentUser } from "@/lib/auth";
 import UserProfile from "./UserProfile";
-import NotificationBell from
-  "@/components/notifications/NotificationBell";
+
 
 async function AccountNavigation() {
   const user = await getCurrentUser();

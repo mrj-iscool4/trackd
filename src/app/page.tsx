@@ -567,7 +567,7 @@ export default function Home() {
               }
             >
               <Link
-                href="/leaderboard"
+                href="/leaderboards"
                 className="
                   group relative isolate flex
                   h-full overflow-hidden
