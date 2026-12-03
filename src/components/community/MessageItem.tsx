@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   BadgeCheck,
@@ -12,6 +12,8 @@ import {
   Check,
   X,
   MessageSquareOff,
+  Flag,
+  UserRoundX,
 } from "lucide-react";
 
 import type {
@@ -19,8 +21,11 @@ import type {
   ActiveCommunityMessage,
   CommunityRole,
 } from "@/types/community";
+import type { RoomMessage } from "@/types/community-room";
+import type { ModerationTarget } from "./CommunityModeration";
 
 import MessageReactions from "./MessageReactions";
+import CommunityRichText from "./CommunityRichText";
 
 const ROLE_STYLES: Record<
   CommunityRole,
@@ -56,7 +61,7 @@ const ROLE_STYLES: Record<
 };
 
 interface MessageItemProps {
-  message: CommunityMessage;
+  message: RoomMessage;
 
   grouped: boolean;
 
@@ -84,6 +89,10 @@ onReactionError: (
   ) => Promise<boolean>;
 
   onDelete: (id: string) => void;
+  viewerId: string;
+  canModerate: boolean;
+  onModeration: (target: ModerationTarget) => void;
+  onTogglePin: (message: CommunityMessage) => void;
 }
 
 export default function MessageItem({
@@ -97,6 +106,10 @@ onReactionError,
   onReply,
   onEdit,
   onDelete,
+  viewerId,
+  canModerate,
+  onModeration,
+  onTogglePin,
 }: MessageItemProps) {
   const [editing, setEditing] =
     useState(false);
@@ -109,6 +122,15 @@ onReactionError,
 
   const [confirmDelete, setConfirmDelete] =
     useState(false);
+
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (message.deleted) {
     return (
@@ -134,7 +156,7 @@ onReactionError,
   const canEdit =
     message.isOwnMessage &&
     canSend &&
-    Date.now() -
+    now -
       new Date(message.createdAt).getTime()
       < 30 * 60 * 1000;
 
@@ -420,13 +442,12 @@ onReactionError,
             </div>
           </div>
         ) : (
-          <p className="
-            whitespace-pre-wrap
-            [overflow-wrap:anywhere]
-            text-[14px] leading-relaxed
-            text-foreground
-          ">
-            {message.content}
+          <div className="text-foreground">
+            <CommunityRichText
+              content={message.content}
+              mentions={message.mentions}
+              viewerId={viewerId}
+            />
 
             {message.editedAt && (
               <span className="
@@ -436,7 +457,7 @@ onReactionError,
                 (edited)
               </span>
             )}
-          </p>
+          </div>
         )}
 
         {/* EXISTING REACTIONS */}
@@ -521,6 +542,43 @@ onReactionError,
               "
             >
               <Reply size={15} />
+            </button>
+          )}
+
+          {!message.isOwnMessage && message.author.id !== viewerId && (
+            <>
+              <button
+                type="button"
+                title="Report message"
+                aria-label="Report message"
+                onClick={() => onModeration({ type: "report", messageId: message.id })}
+                className="rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground"
+              >
+                <Flag size={14} />
+              </button>
+              {message.author.id && (
+                <button
+                  type="button"
+                  title={`Block @${message.author.username ?? message.author.displayName}`}
+                  aria-label="Block this player"
+                  onClick={() => onModeration({ type: "block", userId: message.author.id!, username: message.author.username ?? message.author.displayName })}
+                  className="rounded-md p-2 text-muted hover:bg-red-500/10 hover:text-red-400"
+                >
+                  <UserRoundX size={14} />
+                </button>
+              )}
+            </>
+          )}
+
+          {canModerate && (
+            <button
+              type="button"
+              title={message.pinned ? "Unpin message" : "Pin message"}
+              aria-label={message.pinned ? "Unpin message" : "Pin message"}
+              onClick={() => onTogglePin(message)}
+              className={`rounded-md p-2 hover:bg-surface-hover ${message.pinned ? "text-primary" : "text-muted hover:text-foreground"}`}
+            >
+              <Pin size={14} />
             </button>
           )}
 

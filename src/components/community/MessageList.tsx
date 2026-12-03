@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import MessageItem from "./MessageItem";
+import type { ModerationTarget } from "./CommunityModeration";
 
 import type {
   CommunityChannel,
@@ -25,6 +26,7 @@ import type {
   ActiveCommunityMessage,
   PendingCommunityMessage,
 } from "@/types/community";
+import type { RoomMessage } from "@/types/community-room";
 
 // =========================================
 // TYPES
@@ -34,7 +36,7 @@ interface MessageListProps {
   channel: CommunityChannel;
   viewer: CommunityViewer;
 
-  messages: CommunityMessage[];
+  messages: RoomMessage[];
   pending: PendingCommunityMessage[];
 
   hasMore: boolean;
@@ -64,6 +66,10 @@ interface MessageListProps {
   onReactionError: (
     error: string
   ) => void;
+
+  onModeration: (target: ModerationTarget) => void;
+
+  onTogglePin: (message: CommunityMessage) => void;
 }
 
 // =========================================
@@ -133,6 +139,8 @@ export default function MessageList({
   onDiscard,
   onReactionUpdate,
   onReactionError,
+  onModeration,
+  onTogglePin,
 }: MessageListProps) {
   const containerRef =
     useRef<HTMLDivElement>(null);
@@ -162,8 +170,6 @@ export default function MessageList({
     });
 
     stickToBottom.current = true;
-
-    setShowJump(false);
   }
 
   // =======================================
@@ -428,6 +434,14 @@ export default function MessageList({
                     channel.permissions.canReact
                   }
 
+                  viewerId={viewer.id}
+
+                  canModerate={viewer.role !== "member"}
+
+                  onModeration={onModeration}
+
+                  onTogglePin={onTogglePin}
+
                   onReply={onReply}
 
                   onEdit={onEdit}
@@ -589,9 +603,10 @@ export default function MessageList({
       {showJump && (
         <button
           type="button"
-          onClick={() =>
-            scrollToBottom("smooth")
-          }
+          onClick={() => {
+            scrollToBottom("smooth");
+            setShowJump(false);
+          }}
           className="
             absolute bottom-4 right-5 z-20
             flex items-center gap-2

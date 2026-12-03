@@ -22,17 +22,18 @@ import Link from "next/link";
 import { fetchMessages } from
   "@/app/community/actions";
 
-import { useCommunityRealtime } from
-  "@/hooks/community/useCommunityRealtime";
-
-import { useCommunityMessages } from
-  "@/hooks/community/useCommunityMessages";
+import { useCommunityRoom } from
+  "@/hooks/community/useCommunityRoom";
+import { createClient } from "@/lib/supabase/client";
+import { createCommunityApi } from "@/lib/community/api";
 
 import ChannelSidebar from "./ChannelSidebar";
 import ChannelHeader from "./ChannelHeader";
 import MessageList from "./MessageList";
 import MessageComposer from "./MessageComposer";
 import AutoModNotice from "./AutomodNotice";
+import CommunityModeration, { type ModerationTarget } from "./CommunityModeration";
+import CommunityUtilityDialog, { type CommunityUtility } from "./CommunityUtilityDialog";
 
 import type {
   CommunityBootstrap,
@@ -69,6 +70,8 @@ interface ChannelPanelProps {
   onAccessRevoked: (
     failure: CommunityFailure
   ) => void;
+
+  onSelectChannel: (id: string) => void;
 }
 
 // =========================================
@@ -175,40 +178,32 @@ function ChannelPanel({
   history,
   onOpenSidebar,
   onAccessRevoked,
+  onSelectChannel,
 }: ChannelPanelProps) {
   const [replyingTo, setReplyingTo] =
     useState<ActiveCommunityMessage | null>(
       null
     );
+  const [moderationTarget, setModerationTarget] =
+    useState<ModerationTarget | null>(null);
+  const [utility, setUtility] = useState<CommunityUtility | null>(null);
 
   // =======================================
   // MESSAGE MANAGEMENT
   // =======================================
 
-  const chat = useCommunityMessages({
-    channelId: channel.id,
-
+  const chat = useCommunityRoom({
+    channel,
     initialMessages: history.messages,
-
-    initialPagination: history.pagination,
+    onAccessDenied: () => onAccessRevoked({
+      success: false,
+      error: "Your community access has ended.",
+      code: "automod_banned",
+      banned: true,
+    }),
   });
 
-  // =======================================
-  // REALTIME
-  // =======================================
-
-  const handleRealtimeChange =
-    useCallback(() => {
-      void chat.refresh();
-    }, [chat.refresh]);
-
-  const connection = useCommunityRealtime({
-    channelId: channel.id,
-
-    enabled: !chat.accessRevoked,
-
-    onChange: handleRealtimeChange,
-  });
+  const connection = chat.connection;
 
   // =======================================
   // ACCESS REVOCATION
@@ -216,13 +211,13 @@ function ChannelPanel({
 
   useEffect(() => {
     if (
-      chat.accessRevoked &&
+      chat.revoked &&
       chat.moderation
     ) {
       onAccessRevoked(chat.moderation);
     }
   }, [
-    chat.accessRevoked,
+    chat.revoked,
     chat.moderation,
     onAccessRevoked,
   ]);
@@ -231,29 +226,17 @@ function ChannelPanel({
   // SEND MESSAGE
   // =======================================
 
-  const handleSend = useCallback(
-    (
-      content: string,
-      replyToId: string | null
-    ) => {
-      return chat.send(
-        content,
-        replyToId,
-        channel.slowModeSeconds
-      );
-    },
-    [
-      chat.send,
-      channel.slowModeSeconds,
-    ]
-  );
+  const handleSend = (
+    content: string,
+    replyToId: string | null
+  ) => chat.send(content, replyToId);
 
   // =======================================
   // REVOKED ACCESS
   // =======================================
 
   if (
-    chat.accessRevoked &&
+    chat.revoked &&
     chat.moderation
   ) {
     return (
@@ -281,9 +264,13 @@ function ChannelPanel({
 
         refreshing={chat.refreshing}
 
+        members={chat.members}
+
         onOpenSidebar={onOpenSidebar}
 
         onRefresh={chat.refresh}
+
+        onOpenUtility={setUtility}
       />
 
       {/* AUTOMOD WARNING */}
@@ -324,7 +311,7 @@ function ChannelPanel({
           <button
             type="button"
             aria-label="Dismiss error"
-            onClick={chat.clearError}
+          onClick={() => chat.setError(null)}
             className="
               rounded p-1 text-red-400
               hover:bg-red-500/10
@@ -346,9 +333,7 @@ function ChannelPanel({
 
         pending={chat.pending}
 
-        hasMore={
-          chat.pagination.hasMore
-        }
+        hasMore={chat.hasMore}
 
         loadingOlder={
           chat.loadingOlder
@@ -375,23 +360,30 @@ function ChannelPanel({
         }}
 
         onRetry={(id) => {
-          chat.retry(
-            id,
-            channel.slowModeSeconds
-          );
+          chat.retry(id);
         }}
 
         onDiscard={
           chat.discard
         }
 
-        onReactionUpdate={
-          chat.updateMessage
-        }
+        onReactionUpdate={chat.updateReaction}
 
         onReactionError={
           chat.setError
         }
+
+        onModeration={setModerationTarget}
+
+        onTogglePin={(message) => {
+          void chat.api.command(
+            message.pinned ? "unpin" : "pin",
+            { messageId: message.id }
+          ).then((result) => {
+            if (!result.success) chat.setError(result.error);
+            else void chat.refresh();
+          });
+        }}
       />
 
       {/* MESSAGE COMPOSER */}
@@ -413,6 +405,29 @@ function ChannelPanel({
 
         onSend={handleSend}
       />
+
+      {moderationTarget && (
+        <CommunityModeration
+          api={chat.api}
+          target={moderationTarget}
+          onClose={() => setModerationTarget(null)}
+          onSuccess={() => {
+            setModerationTarget(null);
+            void chat.refresh();
+          }}
+        />
+      )}
+
+      {utility && (
+        <CommunityUtilityDialog
+          api={chat.api}
+          utility={utility}
+          channelId={channel.id}
+          onClose={() => setUtility(null)}
+          onSelectChannel={onSelectChannel}
+          onChanged={() => void chat.refresh()}
+        />
+      )}
     </div>
   );
 }
@@ -424,6 +439,23 @@ function ChannelPanel({
 export default function CommunityClient({
   bootstrap,
 }: CommunityClientProps) {
+  const [directoryApi] = useState(() =>
+    createCommunityApi(createClient())
+  );
+
+  const [unread, setUnread] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const result = await directoryApi.directory();
+      if (active && result.success) setUnread(result.unread);
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [directoryApi]);
+
   // =======================================
   // STATE
   // =======================================
@@ -622,6 +654,8 @@ export default function CommunityClient({
       <ChannelSidebar
         categories={bootstrap.categories}
 
+        unread={unread}
+
         viewer={bootstrap.viewer}
 
         selectedChannelId={channelId}
@@ -733,6 +767,8 @@ export default function CommunityClient({
           onAccessRevoked={
             handleAccessRevoked
           }
+
+          onSelectChannel={(id) => { void selectChannel(id); }}
 
           onOpenSidebar={() =>
             setMobileOpen(true)

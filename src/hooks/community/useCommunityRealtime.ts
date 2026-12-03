@@ -41,7 +41,6 @@ export function useCommunityRealtime({
 
   useEffect(() => {
     if (!channelId || !enabled) {
-      setStatus("disconnected");
       return;
     }
 
@@ -225,5 +224,7 @@ export function useCommunityRealtime({
     supabase,
   ]);
 
-  return status;
+  return !channelId || !enabled
+    ? "disconnected"
+    : status;
 }

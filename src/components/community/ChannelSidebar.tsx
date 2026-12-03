@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import {
   Hash,
@@ -13,6 +14,7 @@ import {
   BellOff,
   BadgeCheck,
   X,
+  ShieldCheck,
 } from "lucide-react";
 
 import type {
@@ -22,6 +24,8 @@ import type {
 
 interface ChannelSidebarProps {
   categories: CommunityCategory[];
+
+  unread: Record<string, number>;
 
   viewer: CommunityViewer;
 
@@ -36,6 +40,7 @@ interface ChannelSidebarProps {
 
 export default function ChannelSidebar({
   categories,
+  unread,
   viewer,
   selectedChannelId,
   mobileOpen,
@@ -232,6 +237,12 @@ export default function ChannelSidebar({
                               />
                             )}
 
+                            {(unread[channel.id] ?? 0) > 0 && (
+                              <span className="min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] font-semibold text-background">
+                                {(unread[channel.id] ?? 0) > 99 ? "99+" : unread[channel.id]}
+                              </span>
+                            )}
+
                             {channel.locked && (
                               <LockKeyhole
                                 size={12}
@@ -247,6 +258,17 @@ export default function ChannelSidebar({
               </section>
             );
           })}
+
+          {viewer.role !== "member" && (
+            <Link
+              href="/community/admin"
+              onClick={onClose}
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            >
+              <ShieldCheck size={17} />
+              Staff administration
+            </Link>
+          )}
         </nav>
 
         <div className="
