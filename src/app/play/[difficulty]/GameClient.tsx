@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useRef,
   useTransition,
 } from "react";
 
@@ -17,6 +18,8 @@ import {
   SkipForward,
   ArrowRight,
   FlaskConical,
+  Copy,
+  Check,
 } from "lucide-react";
 
 import {
@@ -79,6 +82,9 @@ export default function GameClient({
   const [pending, startTransition] =
     useTransition();
 
+  const requestInFlight = useRef(false);
+  const [shareFeedback, setShareFeedback] = useState("");
+
   // AUDIO SOURCE
   // Connected in the secure audio delivery stage.
 
@@ -112,7 +118,8 @@ const gameplayEnabled = testMode;
   // ─────────────────────────────────────
 
   function handleStart() {
-    if (pending || !gameplayEnabled) return;
+    if (requestInFlight.current || pending || !gameplayEnabled) return;
+    requestInFlight.current = true;
 
     setError("");
 
@@ -134,6 +141,8 @@ const gameplayEnabled = testMode;
         setError(
           "Unable to connect to the game server."
         );
+      } finally {
+        requestInFlight.current = false;
       }
     });
   }
@@ -146,6 +155,7 @@ const gameplayEnabled = testMode;
     if (
       !session ||
       pending ||
+      requestInFlight.current ||
       !gameplayEnabled ||
       session.status !== "in_progress"
     ) {
@@ -153,6 +163,7 @@ const gameplayEnabled = testMode;
     }
 
     if (!skip && !selected) return;
+    requestInFlight.current = true;
 
     setError("");
 
@@ -241,8 +252,38 @@ const gameplayEnabled = testMode;
         setError(
           "Unable to connect to the game server."
         );
+      } finally {
+        requestInFlight.current = false;
       }
     });
+  }
+
+  async function shareResult() {
+    if (!session || session.status === "in_progress") return;
+
+    const won = session.status === "won";
+    const cells = Array.from(
+      { length: session.challenge.maxAttempts },
+      (_, index) => index >= session.attemptsUsed
+        ? "⬜"
+        : won && index === session.attemptsUsed - 1
+          ? "🟩"
+          : "🟥"
+    ).join("");
+
+    const result = [
+      `Trackd | ${config.name}`,
+      `${won ? session.attemptsUsed : "X"}/${session.challenge.maxAttempts}`,
+      cells,
+      `${window.location.origin}/play`,
+    ].join("\\n");
+
+    try {
+      await navigator.clipboard.writeText(result);
+      setShareFeedback("Copied to clipboard");
+    } catch {
+      setShareFeedback("Clipboard unavailable. Try again.");
+    }
   }
 
   // ─────────────────────────────────────
@@ -250,7 +291,7 @@ const gameplayEnabled = testMode;
   // ─────────────────────────────────────
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6 px-5 pb-12 pt-8">
+    <div className="mx-auto w-full max-w-2xl space-y-5 px-4 pb-12 pt-6 sm:px-6 sm:pt-10">
 
       {/* Navigation */}
 
@@ -272,7 +313,7 @@ const gameplayEnabled = testMode;
 
       {/* Difficulty header */}
 
-      <header className="py-3 text-center">
+      <header className="relative overflow-hidden rounded-2xl border border-border bg-surface px-5 py-8 text-center sm:py-10">
 
         <div
           className="mx-auto flex size-16 items-center justify-center rounded-2xl border"
@@ -293,7 +334,7 @@ const gameplayEnabled = testMode;
         </h1>
 
         <p className="mt-2 text-sm text-muted">
-          Identify the song from the audio clip.
+          Listen carefully. Guess the track. Climb the leaderboard.
         </p>
 
       </header>
@@ -310,13 +351,11 @@ const gameplayEnabled = testMode;
 
           <div>
             <p className="font-semibold">
-              Developer testing mode
+              Owner testing mode
             </p>
 
 <p className="mt-1">
-  Gameplay is currently restricted to developer
-  testing. Audio requires an approved source.
-  XP and statistics are live.
+  Gameplay is restricted to Owner testing. XP and statistics are live.
 </p>
           </div>
 
@@ -342,9 +381,9 @@ const gameplayEnabled = testMode;
       {/* Start screen */}
 
       {!session && (
-        <section className="rounded-xl border border-border bg-surface p-6">
+        <section className="rounded-2xl border border-border bg-surface p-4 sm:p-6">
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
 
             <div className="rounded-lg border border-border bg-background p-3 text-center">
 
@@ -399,6 +438,8 @@ const gameplayEnabled = testMode;
 
           </div>
 
+          <p className="mt-5 text-center text-xs leading-relaxed text-muted">Each incorrect guess or skip unlocks a longer clip. Earlier correct guesses earn more XP.</p>
+
           <button
             type="button"
             disabled={pending || !gameplayEnabled}
@@ -437,7 +478,7 @@ const gameplayEnabled = testMode;
             disabled={pending}
           />
 
-          <section className="space-y-4">
+          <section className="space-y-4 rounded-2xl border border-border bg-surface p-4 sm:p-5">
 
             <div className="flex items-center justify-between">
 
@@ -461,6 +502,11 @@ const gameplayEnabled = testMode;
               color={config.color}
             />
 
+            <div className="flex items-center justify-between gap-3 text-xs text-muted">
+              <span>Clip: {session.currentAudioDuration / 1000}s</span>
+              <span>{session.challenge.maxAttempts - session.attemptsUsed} attempts remaining</span>
+            </div>
+
             <SongSearch
               selected={selected}
               onSelect={setSelected}
@@ -468,7 +514,7 @@ const gameplayEnabled = testMode;
               excludedIds={excludedIds}
             />
 
-            <div className="grid grid-cols-[1fr_2fr] gap-3">
+            <div className="grid grid-cols-[1fr_2fr] gap-2 sm:gap-3">
 
               <button
                 type="button"
@@ -527,6 +573,30 @@ const gameplayEnabled = testMode;
             session={session}
             color={config.color}
           />
+
+          <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Share your daily result</h2>
+            <p className="mt-1 text-xs text-muted">
+              Share your score without revealing the song.
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={shareResult}
+                className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-background hover:bg-primary-hover"
+              >
+                {shareFeedback === "Copied to clipboard" ? <Check size={16} /> : <Copy size={16} />}
+                Copy result
+              </button>
+              <Link
+                href="/play"
+                className="flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-medium hover:bg-surface-hover"
+              >
+                Daily challenges <ArrowRight size={16} />
+              </Link>
+            </div>
+            <p role="status" className="mt-2 text-xs text-muted">{shareFeedback}</p>
+          </section>
 
         </>
       )}
