@@ -33,7 +33,7 @@ export const getCurrentUser = cache(async () => {
   if (profile.equipped_title_id) {
     const { data } = await supabase
       .from("titles")
-      .select("id, name, color, rarity")
+      .select("id, name, color, rarity, icon")
       .eq("id", profile.equipped_title_id)
       .maybeSingle();
 

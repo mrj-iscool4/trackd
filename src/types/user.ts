@@ -14,12 +14,13 @@ export interface User {
   role: AccountRole;
   verified: boolean;
 
-  title: {
-    id: string;
-    name: string;
-    color: string;
-    rarity: string;
-  } | null;
+title: {
+  id: string;
+  name: string;
+  color: string;
+  rarity: string;
+  icon: string | null;
+} | null;
 
   xp: number;
   setupCompleted: boolean;
