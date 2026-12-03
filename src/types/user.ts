@@ -1,8 +1,26 @@
+export type AccountRole =
+  | "member"
+  | "moderator"
+  | "developer"
+  | "administrator"
+  | "owner";
+
 export interface User {
   id: string;
   username: string;
   displayName: string;
   avatar: string | null;
-  rank: string;
+
+  role: AccountRole;
   verified: boolean;
+
+  title: {
+    id: string;
+    name: string;
+    color: string;
+    rarity: string;
+  } | null;
+
+  xp: number;
+  setupCompleted: boolean;
 }
