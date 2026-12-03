@@ -583,6 +583,38 @@ export function useCommunityMessages({
     []
   );
 
+  const updateMessage = useCallback(
+  (message: CommunityMessage) => {
+    if (message.channelId !== channelId) {
+      return;
+    }
+
+    mutationVersion.current++;
+
+    setMessages((current) =>
+      current.map((existing) => {
+        if (existing.id !== message.id) {
+          return existing;
+        }
+
+        if (existing.deleted && !message.deleted) {
+          return existing;
+        }
+
+        if (message.deleted) {
+          return message;
+        }
+
+        return {
+          ...existing,
+          reactions: message.reactions,
+        };
+      })
+    );
+  },
+  [channelId]
+);
+
   return {
     messages,
 
@@ -603,6 +635,9 @@ export function useCommunityMessages({
     refresh,
 
     loadOlder,
+
+    updateMessage,
+setError,
 
     send,
 

@@ -20,6 +20,8 @@ import type {
   CommunityRole,
 } from "@/types/community";
 
+import MessageReactions from "./MessageReactions";
+
 const ROLE_STYLES: Record<
   CommunityRole,
   {
@@ -62,6 +64,16 @@ interface MessageItemProps {
 
   canReply: boolean;
 
+  canReact: boolean;
+
+onReactionUpdate: (
+  message: CommunityMessage
+) => void;
+
+onReactionError: (
+  error: string
+) => void;
+
   onReply: (
     message: ActiveCommunityMessage
   ) => void;
@@ -79,6 +91,9 @@ export default function MessageItem({
   grouped,
   canSend,
   canReply,
+  canReact,
+onReactionUpdate,
+onReactionError,
   onReply,
   onEdit,
   onDelete,
@@ -426,33 +441,13 @@ export default function MessageItem({
 
         {/* EXISTING REACTIONS */}
 
-        {message.reactions.length > 0 && (
-          <div className="
-            mt-2 flex flex-wrap gap-1.5
-          ">
-            {message.reactions.map(
-              (reaction) => (
-                <span
-                  key={reaction.emoji}
-                  className={`
-                    inline-flex items-center
-                    gap-1.5 rounded-md border
-                    px-2 py-1 text-xs
-                    ${
-                      reaction.reacted
-                        ? "border-primary/30 bg-primary/10 text-primary"
-                        : "border-border bg-surface text-muted"
-                    }
-                  `}
-                >
-                  {reaction.emoji}
-
-                  {reaction.count}
-                </span>
-              )
-            )}
-          </div>
-        )}
+<MessageReactions
+  messageId={message.id}
+  reactions={message.reactions}
+  canReact={canReact}
+  onUpdate={onReactionUpdate}
+  onError={onReactionError}
+/>
 
         {/* DELETE CONFIRMATION */}
 

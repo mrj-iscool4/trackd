@@ -171,6 +171,9 @@ function ChannelPanel({
 
         messages={chat.messages}
 
+        onReactionUpdate={chat.updateMessage}
+        onReactionError={chat.setError}
+
         pending={chat.pending}
 
         hasMore={

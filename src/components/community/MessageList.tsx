@@ -26,17 +26,18 @@ import type {
   PendingCommunityMessage,
 } from "@/types/community";
 
+// =========================================
+// TYPES
+// =========================================
+
 interface MessageListProps {
   channel: CommunityChannel;
-
   viewer: CommunityViewer;
 
   messages: CommunityMessage[];
-
   pending: PendingCommunityMessage[];
 
   hasMore: boolean;
-
   loadingOlder: boolean;
 
   onLoadOlder: () => Promise<void>;
@@ -55,7 +56,19 @@ interface MessageListProps {
   onRetry: (id: string) => void;
 
   onDiscard: (id: string) => void;
+
+  onReactionUpdate: (
+    message: CommunityMessage
+  ) => void;
+
+  onReactionError: (
+    error: string
+  ) => void;
 }
+
+// =========================================
+// DATE UTILITIES
+// =========================================
 
 function dateKey(date: string) {
   return new Date(date).toDateString();
@@ -71,6 +84,10 @@ function dateLabel(date: string) {
     }
   );
 }
+
+// =========================================
+// MESSAGE GROUPING
+// =========================================
 
 function shouldGroup(
   current: CommunityMessage,
@@ -92,10 +109,14 @@ function shouldGroup(
 
   return (
     new Date(current.createdAt).getTime() -
-    new Date(previous.createdAt).getTime()
-    < 5 * 60 * 1000
+      new Date(previous.createdAt).getTime() <
+    5 * 60 * 1000
   );
 }
+
+// =========================================
+// MESSAGE LIST
+// =========================================
 
 export default function MessageList({
   channel,
@@ -110,6 +131,8 @@ export default function MessageList({
   onDelete,
   onRetry,
   onDiscard,
+  onReactionUpdate,
+  onReactionError,
 }: MessageListProps) {
   const containerRef =
     useRef<HTMLDivElement>(null);
@@ -126,6 +149,10 @@ export default function MessageList({
   const [showJump, setShowJump] =
     useState(false);
 
+  // =======================================
+  // SCROLL TO LATEST MESSAGE
+  // =======================================
+
   function scrollToBottom(
     behavior: ScrollBehavior = "auto"
   ) {
@@ -139,9 +166,17 @@ export default function MessageList({
     setShowJump(false);
   }
 
+  // =======================================
+  // INITIAL SCROLL
+  // =======================================
+
   useLayoutEffect(() => {
     scrollToBottom();
   }, []);
+
+  // =======================================
+  // PRESERVE SCROLL POSITION
+  // =======================================
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -163,10 +198,11 @@ export default function MessageList({
     if (stickToBottom.current) {
       scrollToBottom();
     }
-  }, [
-    messages,
-    pending,
-  ]);
+  }, [messages, pending]);
+
+  // =======================================
+  // LOAD OLDER MESSAGES
+  // =======================================
 
   async function loadOlder() {
     const container = containerRef.current;
@@ -176,7 +212,9 @@ export default function MessageList({
       loadingOlder ||
       olderLock.current ||
       !hasMore
-    ) return;
+    ) {
+      return;
+    }
 
     olderLock.current = true;
 
@@ -191,6 +229,10 @@ export default function MessageList({
       olderLock.current = false;
     }
   }
+
+  // =======================================
+  // SCROLL HANDLER
+  // =======================================
 
   function handleScroll() {
     const container = containerRef.current;
@@ -217,11 +259,19 @@ export default function MessageList({
     }
   }
 
+  // =======================================
+  // OPTIMISTIC MESSAGE SCROLL
+  // =======================================
+
   useEffect(() => {
     if (pending.length > 0) {
       scrollToBottom();
     }
   }, [pending.length]);
+
+  // =======================================
+  // RENDER
+  // =======================================
 
   return (
     <div className="
@@ -242,6 +292,8 @@ export default function MessageList({
           flex min-h-full flex-col
           justify-end py-5
         ">
+          {/* LOAD OLDER MESSAGES */}
+
           {hasMore && (
             <div className="
               flex justify-center py-4
@@ -253,6 +305,7 @@ export default function MessageList({
                 className="
                   flex items-center gap-2
                   text-xs text-muted
+                  transition-colors
                   hover:text-foreground
                   disabled:opacity-50
                 "
@@ -270,6 +323,8 @@ export default function MessageList({
               </button>
             </div>
           )}
+
+          {/* CHANNEL WELCOME MESSAGE */}
 
           {!hasMore && (
             <section className="
@@ -312,6 +367,8 @@ export default function MessageList({
             </section>
           )}
 
+          {/* CHANNEL MESSAGES */}
+
           {messages.map((message, index) => {
             const previous =
               messages[index - 1];
@@ -319,10 +376,12 @@ export default function MessageList({
             const newDate =
               !previous ||
               dateKey(previous.createdAt) !==
-              dateKey(message.createdAt);
+                dateKey(message.createdAt);
 
             return (
               <div key={message.id}>
+                {/* DATE SEPARATOR */}
+
                 {newDate && (
                   <div className="
                     my-5 flex items-center
@@ -333,8 +392,8 @@ export default function MessageList({
                     " />
 
                     <span className="
-                      text-[11px] font-medium
-                      text-subtle
+                      shrink-0 text-[11px]
+                      font-medium text-subtle
                     ">
                       {dateLabel(
                         message.createdAt
@@ -346,6 +405,8 @@ export default function MessageList({
                     " />
                   </div>
                 )}
+
+                {/* MESSAGE ITEM */}
 
                 <MessageItem
                   message={message}
@@ -363,11 +424,23 @@ export default function MessageList({
                     channel.permissions.canReply
                   }
 
+                  canReact={
+                    channel.permissions.canReact
+                  }
+
                   onReply={onReply}
 
                   onEdit={onEdit}
 
                   onDelete={onDelete}
+
+                  onReactionUpdate={
+                    onReactionUpdate
+                  }
+
+                  onReactionError={
+                    onReactionError
+                  }
                 />
               </div>
             );
@@ -387,11 +460,14 @@ export default function MessageList({
                 }
               `}
             >
+              {/* PLAYER AVATAR */}
+
               <div className="
                 flex size-10 shrink-0
                 items-center justify-center
                 overflow-hidden rounded-full
-                bg-surface text-primary
+                bg-surface font-semibold
+                text-primary
               ">
                 {viewer.avatarUrl ? (
                   <img
@@ -408,9 +484,14 @@ export default function MessageList({
                 )}
               </div>
 
-              <div className="min-w-0 flex-1">
+              {/* PENDING MESSAGE CONTENT */}
+
+              <div className="
+                min-w-0 flex-1
+              ">
                 <div className="
-                  flex items-center gap-2
+                  flex flex-wrap items-center
+                  gap-2
                 ">
                   <span className="
                     text-sm font-semibold
@@ -418,22 +499,36 @@ export default function MessageList({
                     {viewer.displayName}
                   </span>
 
-                  <span className="
-                    text-[10px] text-subtle
-                  ">
-                    {message.status === "sending"
-                      ? "Sending..."
-                      : "Failed to send"}
-                  </span>
+                  {message.status === "sending" ? (
+                    <span className="
+                      flex items-center gap-1
+                      text-[10px] text-subtle
+                    ">
+                      <LoaderCircle
+                        size={11}
+                        className="animate-spin"
+                      />
+
+                      Sending...
+                    </span>
+                  ) : (
+                    <span className="
+                      text-[10px] text-red-400
+                    ">
+                      Failed to send
+                    </span>
+                  )}
                 </div>
 
                 <p className="
                   mt-1 whitespace-pre-wrap
                   [overflow-wrap:anywhere]
-                  text-sm
+                  text-sm leading-relaxed
                 ">
                   {message.content}
                 </p>
+
+                {/* FAILED MESSAGE ACTIONS */}
 
                 {message.status === "failed" && (
                   <div className="
@@ -450,6 +545,8 @@ export default function MessageList({
                       className="
                         flex items-center gap-1
                         text-xs text-primary
+                        transition-colors
+                        hover:text-primary-hover
                       "
                     >
                       <RotateCcw size={12} />
@@ -467,6 +564,8 @@ export default function MessageList({
                       className="
                         flex items-center gap-1
                         text-xs text-muted
+                        transition-colors
+                        hover:text-foreground
                       "
                     >
                       <X size={12} />
@@ -479,9 +578,13 @@ export default function MessageList({
             </div>
           ))}
 
+          {/* SCROLL ANCHOR */}
+
           <div ref={bottomRef} />
         </div>
       </div>
+
+      {/* JUMP TO LATEST */}
 
       {showJump && (
         <button
@@ -494,7 +597,9 @@ export default function MessageList({
             flex items-center gap-2
             rounded-full border border-border
             bg-background px-4 py-2
-            text-xs font-medium shadow-lg
+            text-xs font-medium
+            shadow-lg transition-colors
+            hover:border-primary/40
             hover:text-primary
           "
         >
