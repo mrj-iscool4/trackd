@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import { Suspense } from "react";
 
 import { siteConfig } from "@/config/site";
 
@@ -34,7 +35,13 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <Sidebar />
+        <Suspense
+  fallback={
+    <aside className="fixed inset-y-0 left-0 z-50 hidden w-[68px] border-r border-border bg-background sm:block" />
+  }
+>
+  <Sidebar />
+</Suspense>
 
         <div className="flex min-h-dvh flex-col sm:ml-[68px]">
           <Navbar />
