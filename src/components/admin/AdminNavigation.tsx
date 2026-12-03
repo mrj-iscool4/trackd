@@ -10,6 +10,7 @@ import {
   Users,
   Trophy,
   ClipboardList,
+  CalendarClock,
   Settings,
   ShieldCheck,
 } from "lucide-react";
@@ -27,6 +28,12 @@ const NAVIGATION = [
     icon: CalendarDays,
     enabled: true,
   },
+  {
+  name: "Scheduler",
+  href: "/admin/scheduler",
+  icon: CalendarClock,
+  enabled: true,
+},
   {
     name: "Music catalogue",
     href: "/admin/music",
