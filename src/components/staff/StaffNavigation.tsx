@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Users,
   ShieldAlert,
+  Shield,
   Zap,
   Medal,
   BadgeCheck,
@@ -20,6 +21,7 @@ import {
   CalendarClock,
   Trophy,
   ArrowLeft,
+  type LucideIcon,
 } from "lucide-react";
 
 import {
@@ -27,7 +29,26 @@ import {
   hasPermission,
 } from "@/config/staff";
 
-const ICONS = {
+// ─────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────
+
+interface NavigationItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+interface StaffNavigationProps {
+  permissions: string[];
+  role: string;
+}
+
+// ─────────────────────────────────────
+// MODULE ICONS
+// ─────────────────────────────────────
+
+const ICONS: Record<string, LucideIcon> = {
   players: Users,
   moderation: ShieldAlert,
   xp: Zap,
@@ -36,20 +57,31 @@ const ICONS = {
   staff: ShieldCheck,
   music: Music,
   audit: ClipboardList,
+  security: Shield,
   settings: Settings,
   health: Activity,
 };
 
+// ─────────────────────────────────────
+// NAVIGATION COMPONENT
+// ─────────────────────────────────────
+
 export default function StaffNavigation({
   permissions,
   role,
-}: {
-  permissions: string[];
-  role: string;
-}) {
+}: StaffNavigationProps) {
   const pathname = usePathname();
 
-  const items = [
+  const isOwner = role === "owner";
+
+  const canManageNotifications =
+    isOwner || role === "administrator";
+
+  // ───────────────────────────────────
+  // BUILD PERMITTED NAVIGATION
+  // ───────────────────────────────────
+
+  const items: NavigationItem[] = [
     {
       name: "Overview",
       href: "/staff/manage",
@@ -58,55 +90,81 @@ export default function StaffNavigation({
 
     ...STAFF_MODULES
       .filter((item) =>
-        hasPermission(permissions, item.permission)
+        hasPermission(
+          permissions,
+          item.permission
+        )
       )
       .map((item) => ({
         name: item.name,
         href: `/staff/manage/${item.id}`,
-        icon: ICONS[item.id],
+        icon: ICONS[item.id] ?? ShieldCheck,
       })),
 
-    ...(
-      role === "owner" || role === "administrator"
-        ? [{
+    // Notification management
+
+    ...(canManageNotifications
+      ? [
+          {
             name: "Notifications",
             href: "/staff/notifications",
             icon: Bell,
-          }]
-        : []
-    ),
+          },
+        ]
+      : []),
 
-    ...(
-      role === "owner"
-        ? [
-            {
-              name: "Daily challenges",
-              href: "/admin/challenges",
-              icon: CalendarDays,
-            },
-            {
-              name: "Scheduler",
-              href: "/admin/scheduler",
-              icon: CalendarClock,
-            },
-            {
-              name: "Seasons",
-              href: "/admin/seasons",
-              icon: Trophy,
-            },
-          ]
-        : []
-    ),
+    // Owner-only administration
+
+    ...(isOwner
+      ? [
+          {
+            name: "Daily challenges",
+            href: "/admin/challenges",
+            icon: CalendarDays,
+          },
+          {
+            name: "Scheduler",
+            href: "/admin/scheduler",
+            icon: CalendarClock,
+          },
+          {
+            name: "Seasons",
+            href: "/admin/seasons",
+            icon: Trophy,
+          },
+        ]
+      : []),
   ];
 
+  // ───────────────────────────────────
+  // RENDER NAVIGATION
+  // ───────────────────────────────────
+
   return (
-    <aside className="space-y-5">
+    <aside className="min-w-0 space-y-5">
+
+      {/* Administration heading */}
+
       <div className="flex items-center gap-2 px-2">
-        <ShieldCheck size={23} className="text-primary" />
-        <h2 className="font-semibold">Administration</h2>
+
+        <ShieldCheck
+          size={23}
+          className="shrink-0 text-primary"
+          aria-hidden="true"
+        />
+
+        <h2 className="font-semibold">
+          Administration
+        </h2>
+
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto lg:flex-col">
+      {/* Navigation items */}
+
+      <nav
+        aria-label="Staff administration navigation"
+        className="flex gap-1 overflow-x-auto lg:flex-col"
+      >
         {items.map((item) => {
           const Icon = item.icon;
 
@@ -120,26 +178,60 @@ export default function StaffNavigation({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                active
-                  ? "bg-primary-muted font-medium text-primary"
-                  : "text-muted hover:bg-surface-hover hover:text-foreground"
-              }`}
+              aria-current={active ? "page" : undefined}
+              className={`
+                flex shrink-0 items-center gap-3
+                rounded-lg px-3 py-2.5 text-sm
+                transition-colors
+                focus-visible:outline-2
+                focus-visible:outline-primary
+                ${
+                  active
+                    ? "bg-primary-muted font-medium text-primary"
+                    : "text-muted hover:bg-surface-hover hover:text-foreground"
+                }
+              `}
             >
-              <Icon size={17} />
-              {item.name}
+              <Icon
+                size={17}
+                className="shrink-0"
+                aria-hidden="true"
+              />
+
+              <span className="whitespace-nowrap">
+                {item.name}
+              </span>
+
             </Link>
           );
         })}
       </nav>
 
-      <Link
-        href="/"
-        className="flex items-center gap-2 px-3 text-xs text-muted hover:text-foreground"
-      >
-        <ArrowLeft size={15} />
-        Return to Trackd
-      </Link>
+      {/* Return to main website */}
+
+      <div className="border-t border-border pt-4">
+
+        <Link
+          href="/"
+          className="
+            flex items-center gap-2 rounded-lg
+            px-3 py-2 text-xs text-muted
+            transition-colors hover:text-foreground
+            focus-visible:outline-2
+            focus-visible:outline-primary
+          "
+        >
+          <ArrowLeft
+            size={15}
+            aria-hidden="true"
+          />
+
+          Return to Trackd
+
+        </Link>
+
+      </div>
+
     </aside>
   );
 }

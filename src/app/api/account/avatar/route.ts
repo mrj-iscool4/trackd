@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getGameplayAccess } from "@/lib/security/access";
+import { logSecurityEvent } from "@/lib/security/events";
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024;
 
@@ -92,6 +94,16 @@ export async function POST(request: NextRequest) {
 
   if (!user) {
     return jsonError("Authentication required.", 401);
+  }
+
+  const access = await getGameplayAccess();
+  if (!access.allowed) {
+    await logSecurityEvent({
+      userId: user.id,
+      event: "restricted_account_request",
+      details: { reason: access.reason },
+    });
+    return jsonError("Account changes are temporarily unavailable.", 403);
   }
 
   const { data: profile } = await supabase
@@ -198,6 +210,16 @@ export async function DELETE(request: NextRequest) {
 
   if (!user) {
     return jsonError("Authentication required.", 401);
+  }
+
+  const access = await getGameplayAccess();
+  if (!access.allowed) {
+    await logSecurityEvent({
+      userId: user.id,
+      event: "restricted_account_request",
+      details: { reason: access.reason },
+    });
+    return jsonError("Account changes are temporarily unavailable.", 403);
   }
 
   const { data: profile } = await supabase

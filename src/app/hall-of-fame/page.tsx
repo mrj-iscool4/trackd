@@ -46,7 +46,7 @@ async function HallOfFameContent() {
           </h1>
 
           <p className="mt-2 text-sm text-muted">
-            Celebrating Trackd's seasonal champions.
+            Celebrating Trackd’s seasonal champions.
           </p>
         </div>
 

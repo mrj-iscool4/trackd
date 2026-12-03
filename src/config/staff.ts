@@ -1,3 +1,7 @@
+// ─────────────────────────────────────
+// DELEGABLE STAFF PERMISSIONS
+// ─────────────────────────────────────
+
 export const STAFF_PERMISSIONS = [
   "dashboard.view",
   "players.view",
@@ -11,11 +15,19 @@ export const STAFF_PERMISSIONS = [
   "health.view",
 ] as const;
 
+// ─────────────────────────────────────
+// STAFF ROLES
+// ─────────────────────────────────────
+
 export const STAFF_ROLES = [
   "administrator",
   "developer",
   "moderator",
 ] as const;
+
+// ─────────────────────────────────────
+// STAFF MODULES
+// ─────────────────────────────────────
 
 export const STAFF_MODULES = [
   {
@@ -59,6 +71,11 @@ export const STAFF_MODULES = [
     permission: "audit.view",
   },
   {
+    id: "security",
+    name: "Security events",
+    permission: "audit.view",
+  },
+  {
     id: "settings",
     name: "Website settings",
     permission: "settings.manage",
@@ -70,8 +87,22 @@ export const STAFF_MODULES = [
   },
 ] as const;
 
+// ─────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────
+
 export type StaffModule =
   (typeof STAFF_MODULES)[number]["id"];
+
+export type StaffPermission =
+  (typeof STAFF_PERMISSIONS)[number];
+
+export type StaffRole =
+  (typeof STAFF_ROLES)[number];
+
+// ─────────────────────────────────────
+// PERMISSION UTILITIES
+// ─────────────────────────────────────
 
 export function hasPermission(
   permissions: string[],
@@ -80,5 +111,59 @@ export function hasPermission(
   return (
     permissions.includes("*") ||
     permissions.includes(permission)
+  );
+}
+
+export function hasAllPermissions(
+  permissions: string[],
+  required: readonly string[]
+): boolean {
+  return required.every((permission) =>
+    hasPermission(permissions, permission)
+  );
+}
+
+export function hasAnyPermission(
+  permissions: string[],
+  required: readonly string[]
+): boolean {
+  return required.some((permission) =>
+    hasPermission(permissions, permission)
+  );
+}
+
+// ─────────────────────────────────────
+// MODULE UTILITIES
+// ─────────────────────────────────────
+
+export function isStaffModule(
+  value: string
+): value is StaffModule {
+  return STAFF_MODULES.some(
+    (module) => module.id === value
+  );
+}
+
+export function getStaffModule(
+  id: string
+) {
+  return STAFF_MODULES.find(
+    (module) => module.id === id
+  );
+}
+
+export function canAccessStaffModule(
+  permissions: string[],
+  id: string
+): boolean {
+  const module = getStaffModule(id);
+
+  if (!module) {
+    return false;
+  }
+
+  return hasPermission(
+    permissions,
+    module.permission
   );
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { getGameplayAccess } from "@/lib/security/access";
 
 export interface TitleActionState {
   error?: string;
@@ -37,6 +38,11 @@ export async function setEquippedTitle(
     return {
       error: "You must be signed in.",
     };
+  }
+
+  const access = await getGameplayAccess();
+  if (!access.allowed) {
+    return { error: "Account settings are temporarily unavailable." };
   }
 
   const { data: profile } = await supabase

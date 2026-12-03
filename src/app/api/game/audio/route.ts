@@ -1,68 +1,102 @@
 import {
   NextRequest,
   NextResponse,
+  connection,
 } from "next/server";
 
 import { z } from "zod";
 
-import {
-  createClient,
-} from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-import {
-  createAdminClient,
-} from "@/lib/supabase/admin";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { logSecurityEvent } from "@/lib/security/events";
+import { getGameplayAccess } from "@/lib/security/access";
 
-import {
-  getDeezerPreview,
-} from "@/lib/music/deezer";
+// ─────────────────────────────────────
+// CONFIGURATION
+// ─────────────────────────────────────
+
+const MAX_AUDIO_SIZE = 5 * 1024 * 1024;
+const AUDIO_BUCKET = "music-audio";
+
+const NO_CACHE = {
+  "Cache-Control": "private, no-store, max-age=0",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Referrer-Policy": "no-referrer",
+};
 
 // ─────────────────────────────────────
 // VALIDATION
 // ─────────────────────────────────────
 
-const sessionSchema = z.string().uuid();
+const requestSchema = z.object({
+  session: z.uuid(),
+
+  attempt: z.string()
+    .regex(/^[1-6]$/)
+    .transform(Number)
+    .optional(),
+});
 
 const storageClipSchema = z.object({
-  storagePath: z.string().min(1),
+  storagePath: z.string()
+    .min(1)
+    .max(1024),
 
-  duration: z.number().int().positive(),
+  duration: z.number()
+    .int()
+    .positive(),
 
   mimeType: z.enum([
     "audio/mpeg",
     "audio/wav",
   ]),
 
-  attempt: z.number().int().min(1).max(6),
+  attempt: z.number()
+    .int()
+    .min(1)
+    .max(6),
 });
-
-const deezerClipSchema = z.object({
-  trackId: z.string().regex(/^\d{1,20}$/),
-
-  duration: z.number().int().positive(),
-
-  attempt: z.number().int().min(1).max(6),
-});
-
-const NO_CACHE = {
-  "Cache-Control": "private, no-store",
-  "X-Content-Type-Options": "nosniff",
-};
 
 // ─────────────────────────────────────
-// ERROR RESPONSE
+// HELPERS
 // ─────────────────────────────────────
 
 function errorResponse(
   message: string,
-  status: number
+  status: number,
+  headers: Record<string, string> = {}
 ) {
   return NextResponse.json(
     { error: message },
     {
       status,
-      headers: NO_CACHE,
+      headers: {
+        ...NO_CACHE,
+        ...headers,
+      },
     }
+  );
+}
+
+function isSafeStoragePath(
+  path: string
+): boolean {
+  if (
+    path.startsWith("/") ||
+    path.includes("\\") ||
+    path.includes("\0")
+  ) {
+    return false;
+  }
+
+  return path.split("/").every(
+    (segment) =>
+      segment.length > 0 &&
+      segment !== "." &&
+      segment !== ".."
   );
 }
 
@@ -73,13 +107,20 @@ function errorResponse(
 export async function GET(
   request: NextRequest
 ) {
-  const parsedSession = sessionSchema.safeParse(
-    request.nextUrl.searchParams.get("session")
-  );
+  await connection();
 
-  if (!parsedSession.success) {
+  const parsed = requestSchema.safeParse({
+    session:
+      request.nextUrl.searchParams.get("session"),
+
+    attempt:
+      request.nextUrl.searchParams.get("attempt") ??
+      undefined,
+  });
+
+  if (!parsed.success) {
     return errorResponse(
-      "Invalid game session.",
+      "Invalid audio request.",
       400
     );
   }
@@ -87,171 +128,226 @@ export async function GET(
   try {
     const supabase = await createClient();
 
-    // AUTHENTICATION
+    // ── Authentication ──
 
     const {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
 
-    if (!user) {
+    if (authError || !user) {
       return errorResponse(
         "Authentication required.",
         401
       );
     }
 
-    // OWNER-ONLY DEVELOPMENT ACCESS
+    // ── Distributed rate limiting ──
 
-    const { data: isOwner, error: ownerError } =
-      await supabase.rpc("is_owner");
+    const rateLimit =
+      await consumeRateLimit("game.audio");
 
-    if (ownerError || isOwner !== true) {
+    if (!rateLimit.allowed) {
       return errorResponse(
-        "Audio access denied.",
-        403
+        "Audio requests are temporarily limited.",
+        429,
+        {
+          "Retry-After": String(
+            Math.max(
+              1,
+              Math.ceil(rateLimit.retryAfter || 60)
+            )
+          ),
+        }
       );
     }
 
-    // ─────────────────────────────────
-    // PROVIDER 1: PRIVATE STORAGE
-    // ─────────────────────────────────
+    // ── Owner-only testing ──
 
     const {
-      data: storedClip,
-      error: storageError,
-    } = await supabase.rpc(
-      "get_game_audio_clip",
-      {
-        p_session_id: parsedSession.data,
-      }
-    );
+      data: isOwner,
+      error: ownerError,
+    } = await supabase.rpc("is_owner");
 
-    if (storageError &&
-        storageError.message !== "Audio unavailable") {
+    if (ownerError) {
       return errorResponse(
-        "Audio access denied.",
-        403
-      );
-    }
-
-    if (!storageError && storedClip) {
-      const clip =
-        storageClipSchema.safeParse(storedClip);
-
-      if (!clip.success) {
-        return errorResponse(
-          "Invalid audio configuration.",
-          500
-        );
-      }
-
-      const admin = createAdminClient();
-
-      const {
-        data: audio,
-        error: downloadError,
-      } = await admin.storage
-        .from("music-audio")
-        .download(clip.data.storagePath);
-
-      if (
-        downloadError ||
-        !audio ||
-        audio.size === 0 ||
-        audio.size > 5 * 1024 * 1024
-      ) {
-        return errorResponse(
-          "Unable to retrieve stored audio.",
-          404
-        );
-      }
-
-      return new Response(audio.stream(), {
-        status: 200,
-
-        headers: {
-          ...NO_CACHE,
-
-          "Content-Type": clip.data.mimeType,
-
-          "Content-Length": String(audio.size),
-
-          "Content-Disposition": "inline",
-
-          "Accept-Ranges": "none",
-        },
-      });
-    }
-
-    // ─────────────────────────────────
-    // PROVIDER 2: DEEZER
-    // ─────────────────────────────────
-
-    if (
-      process.env.DEEZER_PREVIEW_ENABLED
-        !== "true"
-    ) {
-      return errorResponse(
-        "Deezer playback is not enabled.",
+        "Audio temporarily unavailable.",
         503
       );
     }
 
-    const {
-      data: deezerClip,
-      error: deezerError,
-    } = await supabase.rpc(
-      "get_deezer_game_audio",
-      {
-        p_session_id: parsedSession.data,
-      }
-    );
+    if (isOwner !== true) {
+      await logSecurityEvent({
+        userId: user.id,
+        event: "unauthorised_audio_request",
+        details: {
+          reason: "owner_testing_required",
+        },
+      });
 
-    if (deezerError || !deezerClip) {
       return errorResponse(
         "Audio access denied.",
         403
       );
     }
 
+    // ── Account restrictions ──
+
+    const access = await getGameplayAccess();
+
+    if (!access.allowed) {
+      if (access.reason === "account_restricted") {
+        await logSecurityEvent({
+          userId: user.id,
+          event: "restricted_account_request",
+          details: {
+            route: "/api/game/audio",
+            reason: access.reason,
+          },
+        });
+      }
+
+      const unavailable =
+        access.reason === "service_unavailable" ||
+        access.reason === "maintenance" ||
+        access.reason === "gameplay_disabled";
+
+      return errorResponse(
+        "Audio access is currently unavailable.",
+        unavailable ? 503 : 403
+      );
+    }
+
+    // ── Trusted server audio lookup ──
+
+    const admin = createAdminClient();
+
+    const {
+      data: storedClip,
+      error: storageError,
+    } = await admin.rpc(
+      "get_game_audio_clip_for_user",
+      {
+        // Never obtain the user ID from
+        // query parameters or the request body.
+
+        p_user_id: user.id,
+        p_session_id: parsed.data.session,
+      }
+    );
+
+    if (storageError) {
+      if (
+        storageError.message === "Audio unavailable"
+      ) {
+        return errorResponse(
+          "No approved audio clip is currently available.",
+          503
+        );
+      }
+
+      console.error(
+        "[AUDIO] Lookup failed:",
+        storageError.code
+      );
+
+      return errorResponse(
+        "Audio access denied or unavailable.",
+        403
+      );
+    }
+
+    // ── Validate approved audio metadata ──
+
     const clip =
-      deezerClipSchema.safeParse(deezerClip);
+      storageClipSchema.safeParse(storedClip);
 
     if (!clip.success) {
       return errorResponse(
-        "Invalid Deezer audio configuration.",
+        "Invalid audio configuration.",
         500
       );
     }
 
-    // RETRIEVE CURRENT PREVIEW URL
+    // If supplied, the requested attempt must
+    // match the database-authorised attempt.
 
-    const preview = await getDeezerPreview(
-      clip.data.trackId
-    );
+    if (
+      parsed.data.attempt !== undefined &&
+      parsed.data.attempt !== clip.data.attempt
+    ) {
+      await logSecurityEvent({
+        userId: user.id,
+        event: "unauthorised_audio_request",
+        details: {
+          reason: "attempt_mismatch",
+          requestedAttempt: parsed.data.attempt,
+          authorisedAttempt: clip.data.attempt,
+        },
+      });
 
-    if (!preview) {
       return errorResponse(
-        "No preview available for this track.",
-        404
+        "Game state has changed. Refresh the challenge.",
+        409
       );
     }
 
-    // DIRECT PROVIDER PLAYBACK
-    // Development only: full preview is accessible.
+    if (!isSafeStoragePath(clip.data.storagePath)) {
+      return errorResponse(
+        "Invalid audio configuration.",
+        500
+      );
+    }
 
-    return NextResponse.redirect(
-      preview.url,
-      {
-        status: 307,
-        headers: NO_CACHE,
-      }
-    );
+    // ── Retrieve private audio ──
+
+    const {
+      data: audio,
+      error: downloadError,
+    } = await admin.storage
+      .from(AUDIO_BUCKET)
+      .download(clip.data.storagePath);
+
+    if (downloadError || !audio) {
+      return errorResponse(
+        "Audio temporarily unavailable.",
+        503
+      );
+    }
+
+    if (
+      audio.size === 0 ||
+      audio.size > MAX_AUDIO_SIZE
+    ) {
+      return errorResponse(
+        "Invalid audio file.",
+        500
+      );
+    }
+
+    // ── Return authorised audio only ──
+
+    return new Response(audio.stream(), {
+      status: 200,
+      headers: {
+        ...NO_CACHE,
+
+        "Content-Type": clip.data.mimeType,
+
+        "Content-Length": String(audio.size),
+
+        "Content-Disposition": "inline",
+
+        "Accept-Ranges": "none",
+      },
+    });
 
   } catch (error) {
     console.error(
-      "Game audio request failed:",
-      error
+      "[AUDIO] Unexpected request failure:",
+      error instanceof Error
+        ? error.name
+        : "Unknown error"
     );
 
     return errorResponse(

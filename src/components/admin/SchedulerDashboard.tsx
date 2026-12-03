@@ -785,7 +785,7 @@ export default function SchedulerDashboard({
 
           {activeDate === overview.today && (
             <p className="text-xs text-subtle">
-              Today's published challenges cannot
+              Today’s published challenges cannot
               be unpublished.
             </p>
           )}

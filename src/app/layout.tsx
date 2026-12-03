@@ -7,6 +7,7 @@ import Footer from "@/components/layout/Footer";
 import { Suspense } from "react";
 
 import { siteConfig } from "@/config/site";
+import MaintenanceGate from "@/components/security/MaintenanceGate";
 
 import "./globals.css";
 
@@ -47,7 +48,9 @@ export default function RootLayout({
           <Navbar />
 
           <main className="flex flex-1 flex-col">
-            {children}
+            <Suspense fallback={null}>
+              <MaintenanceGate>{children}</MaintenanceGate>
+            </Suspense>
           </main>
 
           <Footer />

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -32,7 +33,9 @@ import type {
   NotificationActionResult,
 } from "@/types/notification";
 
-const EMPTY_FORM: SendNotificationInput = {
+type NotificationDraft = Omit<SendNotificationInput, "requestId">;
+
+const EMPTY_FORM: NotificationDraft = {
   title: "",
   message: "",
   category: "announcement",
@@ -61,7 +64,11 @@ export default function NotificationManagement({
   const [preview, setPreview] = useState(false);
 
   const [form, setForm] =
-    useState<SendNotificationInput>(EMPTY_FORM);
+    useState<NotificationDraft>(EMPTY_FORM);
+
+  const submissionRef = useRef<SendNotificationInput | null>(null);
+  const inFlightRef = useRef(false);
+  const [hasSubmission, setHasSubmission] = useState(false);
 
   const [schedule, setSchedule] = useState(false);
   const [delivery, setDelivery] = useState("");
@@ -74,10 +81,11 @@ export default function NotificationManagement({
   const [feedback, setFeedback] =
     useState<NotificationActionResult | null>(null);
 
-  function update<K extends keyof SendNotificationInput>(
+  function update<K extends keyof NotificationDraft>(
     key: K,
-    value: SendNotificationInput[K]
+    value: NotificationDraft[K]
   ) {
+    if (submissionRef.current || inFlightRef.current) return;
     setForm((previous) => ({
       ...previous,
       [key]: value,
@@ -86,41 +94,105 @@ export default function NotificationManagement({
     setConfirmed(false);
   }
 
+  function discardSubmission() {
+    if (inFlightRef.current || !submissionRef.current) return;
+
+    if (!window.confirm(
+      "The previous request may already have created a notification. Check notification history before sending a new request. Unlock this draft and discard the previous request ID?"
+    )) return;
+
+    submissionRef.current = null;
+    setHasSubmission(false);
+    setConfirmed(false);
+    setFeedback(null);
+  }
+
   function submit() {
-    if (pending || !confirmed) return;
+    if (inFlightRef.current || pending) return;
 
-    let deliverAt: string | null = null;
+    let payload = submissionRef.current;
 
-    if (schedule) {
-      const timestamp = Date.parse(`${delivery}:00Z`);
+    if (!payload) {
+      if (!confirmed) return;
 
-      if (
-        !Number.isFinite(timestamp) ||
-        timestamp <= Date.now()
-      ) {
+      let deliverAt: string | null = null;
+
+      if (schedule) {
+        const timestamp = Date.parse(`${delivery}:00Z`);
+        const now = Date.now();
+
+        if (
+          !Number.isFinite(timestamp) ||
+          timestamp <= now ||
+          timestamp > now + 365 * 24 * 60 * 60 * 1000
+        ) {
+          setFeedback({
+            success: false,
+            message: "Select a future UTC delivery time within 365 days.",
+          });
+          return;
+        }
+
+        deliverAt = new Date(timestamp).toISOString();
+      }
+
+      if (!form.title.trim() || !form.message.trim()) {
         setFeedback({
           success: false,
-          message: "Select a future UTC delivery time.",
+          message: "Enter a notification title and message.",
         });
-
         return;
       }
 
-      deliverAt = new Date(timestamp).toISOString();
+      if (
+        form.audience === "player" &&
+        !/^[a-z0-9_]{3,32}$/.test((form.username ?? "").trim().toLowerCase())
+      ) {
+        setFeedback({
+          success: false,
+          message: "Enter a valid player username.",
+        });
+        return;
+      }
+
+      try {
+        payload = {
+          ...form,
+          title: form.title.trim(),
+          message: form.message.trim(),
+          username: form.audience === "player"
+            ? (form.username ?? "").trim().toLowerCase()
+            : undefined,
+          deliverAt,
+          requestId: crypto.randomUUID(),
+        };
+      } catch {
+        setFeedback({
+          success: false,
+          message: "Unable to generate a secure request ID. Open Trackd using HTTPS.",
+        });
+        return;
+      }
+
+      submissionRef.current = payload;
+      setHasSubmission(true);
     }
 
+    // Freeze the exact payload before starting the asynchronous request.
+    // The ref also blocks double clicks before React renders pending state.
+    const submitted = payload;
+    inFlightRef.current = true;
     setFeedback(null);
 
     startTransition(async () => {
       try {
-        const result = await sendNotification({
-          ...form,
-          deliverAt,
-        });
+        const result = await sendNotification(submitted);
 
         setFeedback(result);
 
         if (result.success) {
+          submissionRef.current = null;
+          setHasSubmission(false);
           setForm(EMPTY_FORM);
           setShowCreate(false);
           setPreview(false);
@@ -137,13 +209,18 @@ export default function NotificationManagement({
       } catch {
         setFeedback({
           success: false,
-          message: "Unable to send notification.",
+          message: "Unable to confirm notification delivery. Retry the same request or check notification history.",
         });
+      } finally {
+        inFlightRef.current = false;
       }
     });
   }
 
   function retract(id: string) {
+    if (inFlightRef.current || pending) return;
+    inFlightRef.current = true;
+
     startTransition(async () => {
       try {
         const result = await retractNotification(id);
@@ -163,6 +240,8 @@ export default function NotificationManagement({
           success: false,
           message: "Unable to retract notification.",
         });
+      } finally {
+        inFlightRef.current = false;
       }
     });
   }
@@ -274,7 +353,7 @@ export default function NotificationManagement({
 
           </div>
 
-          <fieldset disabled={pending} className="space-y-5">
+          <fieldset disabled={pending || hasSubmission} className="space-y-5">
 
             <label className="block space-y-2">
 
@@ -569,9 +648,28 @@ onChange={(event) => {
 
           </fieldset>
 
+          {hasSubmission && (
+            <div className="space-y-3 rounded-lg border border-border bg-background p-4">
+              <p className="text-xs leading-relaxed text-muted">
+                This submission is locked so retries use the same request ID
+                and original notification details. If the previous attempt
+                may have succeeded, check notification history before
+                starting a different request.
+              </p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={discardSubmission}
+                className="text-xs text-amber-400 hover:underline disabled:opacity-40"
+              >
+                Unlock draft and discard request ID
+              </button>
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={pending || !confirmed}
+            disabled={pending || (!confirmed && !hasSubmission)}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-background disabled:opacity-40"
           >
 
@@ -583,9 +681,13 @@ onChange={(event) => {
               <Send size={17} />
             )}
 
-            {schedule
-              ? "Schedule notification"
-              : "Send notification"}
+            {pending
+              ? "Processing..."
+              : hasSubmission
+                ? "Retry same request"
+                : schedule
+                  ? "Schedule notification"
+                  : "Send notification"}
 
           </button>
 

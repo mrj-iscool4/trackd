@@ -4,9 +4,11 @@ import { connection } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";
 import { getDailyOverview } from "@/lib/game/server";
+import { getGameplayAccess } from "@/lib/security/access";
 
 import DailyDashboard from "@/components/game/DailyDashboard";
 import AccessNotice from "@/components/staff/AccessNotice";
+import MaintenanceGate from "@/components/security/MaintenanceGate";
 
 // ─────────────────────────────────────────
 // METADATA
@@ -26,13 +28,41 @@ async function PlayContent() {
 
   const user = await getCurrentUser();
 
+  // Authentication
+
   if (!user) {
     redirect("/auth/login");
   }
 
+  // Account setup
+
   if (!user.setupCompleted) {
     redirect("/account/setup");
   }
+
+  // Gameplay access enforcement
+
+  const access = await getGameplayAccess();
+
+  if (!access.allowed) {
+    return (
+      <div className="mx-auto w-full max-w-6xl space-y-4 px-6 py-8">
+
+        <h1 className="text-2xl font-bold">
+          Daily challenges
+        </h1>
+
+        <AccessNotice />
+
+        <p className="text-sm text-muted">
+          Daily challenges are currently unavailable.
+        </p>
+
+      </div>
+    );
+  }
+
+  // Retrieve daily challenges
 
   const overview = await getDailyOverview();
 
@@ -40,17 +70,7 @@ async function PlayContent() {
     throw new Error("Unable to load daily challenges.");
   }
 
-  return (
-    <>
-      <Suspense fallback={null}>
-        <div className="mx-auto w-full max-w-6xl px-6 empty:hidden">
-          <AccessNotice />
-        </div>
-      </Suspense>
-
-      <DailyDashboard overview={overview} />
-    </>
-  );
+  return <DailyDashboard overview={overview} />;
 }
 
 // ─────────────────────────────────────────
@@ -90,7 +110,9 @@ function PlaySkeleton() {
 export default function PlayPage() {
   return (
     <Suspense fallback={<PlaySkeleton />}>
-      <PlayContent />
+      <MaintenanceGate>
+        <PlayContent />
+      </MaintenanceGate>
     </Suspense>
   );
 }

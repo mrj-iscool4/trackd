@@ -404,7 +404,7 @@ async function TitlesModule({
 
       <Panel title="Title catalogue">
         <p className="text-xs text-muted">
-          To award or revoke a manual title, open the player's management page.
+          To award or revoke a manual title, open the player’s management page.
         </p>
 
         {titles.map((title) => (
@@ -604,6 +604,116 @@ async function AuditModule({ page }: { page: number }) {
         page={page}
         hasNext={logs.length === 50}
         href="/staff/manage/audit?view=all"
+      />
+    </div>
+  );
+}
+
+// ─────────────────────────────────────
+// SECURITY EVENTS
+// ─────────────────────────────────────
+
+interface SecurityEventRow {
+  id: string;
+  user_id: string | null;
+  username: string | null;
+  event_type: string;
+  severity: "info" | "warning" | "critical";
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+const SECURITY_PAGE_SIZE = 50;
+
+const severityStyles = {
+  info: "border-border text-muted",
+  warning: "border-amber-500/30 text-amber-400",
+  critical: "border-red-500/30 text-red-400",
+} as const;
+
+async function SecurityModule({ page, canViewPlayers }: {
+  page: number;
+  canViewPlayers: boolean;
+}) {
+  const safePage = Number.isSafeInteger(page) && page > 0
+    ? Math.min(page, 1000000)
+    : 1;
+
+  const events = await staffRead<SecurityEventRow[]>(
+    "admin_get_security_events",
+    {
+      p_limit: SECURITY_PAGE_SIZE + 1,
+      p_offset: (safePage - 1) * SECURITY_PAGE_SIZE,
+    }
+  );
+
+  const visibleEvents = events.slice(0, SECURITY_PAGE_SIZE);
+
+  return (
+    <div className="space-y-4">
+      <Panel title="Security activity">
+        <p className="text-sm text-muted">
+          Review rejected requests, permission violations and other recorded
+          security events. An event alone is not proof of cheating.
+        </p>
+        <p className="text-xs text-subtle">
+          Read-only · Newest first · All times UTC
+        </p>
+      </Panel>
+
+      {visibleEvents.length === 0 && (
+        <p className="rounded-xl border border-border bg-surface p-8 text-center text-sm text-muted">
+          No security events on this page.
+        </p>
+      )}
+
+      {visibleEvents.map((event) => (
+        <details
+          key={event.id}
+          className="rounded-xl border border-border bg-surface p-4"
+        >
+          <summary className="cursor-pointer">
+            <span className={`mr-3 inline-flex rounded-md border px-2 py-1 text-xs font-medium capitalize ${severityStyles[event.severity] ?? severityStyles.info}`}>
+              {event.severity}
+            </span>
+            <span className="break-words text-sm font-medium">
+              {event.event_type.replace(/_/g, " ")}
+            </span>
+            <span className="ml-3 text-xs text-muted">
+              {event.username ? `@${event.username}` : "Unknown account"}
+            </span>
+          </summary>
+          <div className="mt-4 space-y-3 text-sm">
+            <p className="text-xs text-muted">
+              {new Date(event.created_at).toISOString()}
+            </p>
+            <p className="break-all text-xs text-muted">
+              Event ID: {event.id}
+            </p>
+            {event.user_id && (
+              <div className="space-y-2">
+                <p className="break-all text-xs text-muted">
+                  Account ID: {event.user_id}
+                </p>
+                {canViewPlayers && <Link
+                  href={`/staff/manage/players/${encodeURIComponent(event.user_id)}`}
+                  className="text-sm text-primary hover:underline"
+                >
+                  Open player record
+                </Link>}
+              </div>
+            )}
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-background p-3 text-xs text-muted">
+              {JSON.stringify(event.details, null, 2)}
+            </pre>
+          </div>
+        </details>
+      ))}
+
+      <Pagination
+        page={safePage}
+        hasNext={events.length > SECURITY_PAGE_SIZE}
+        href="/staff/manage/security?view=all"
       />
     </div>
   );
@@ -829,6 +939,19 @@ export default async function StaffModules({
   role: string;
   page: number;
 }) {
+  // Security is a read-only module governed by the existing audit permission.
+  if (String(module) === "security") {
+    if (!hasPermission(permissions, "audit.view")) {
+      return (
+        <p className="text-sm text-muted">
+          Security event access requires audit permission.
+        </p>
+      );
+    }
+
+    return <SecurityModule page={page} canViewPlayers={hasPermission(permissions, "players.view")} />;
+  }
+
   switch (module) {
     case "players":
     case "moderation":

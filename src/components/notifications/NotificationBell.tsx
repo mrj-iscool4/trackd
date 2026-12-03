@@ -205,7 +205,7 @@ export default function NotificationBell() {
             ) : data.notifications.length === 0 ? (
 
               <p className="p-8 text-center text-sm text-muted">
-                You're all caught up.
+                You’re all caught up.
               </p>
 
             ) : (

@@ -145,7 +145,7 @@ export default function NotificationCentre({
           />
 
           <h2 className="mt-4 font-semibold">
-            You're all caught up
+            You’re all caught up
           </h2>
 
           <p className="mt-2 text-sm text-muted">
