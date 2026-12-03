@@ -10,6 +10,7 @@ import {
   LogOut,
   Trophy,
   Bell,
+  ShieldCheck,
   Zap,
 } from "lucide-react";
 
@@ -328,6 +329,28 @@ export default function UserProfile({
               )}
 
             </div>
+
+            {/* ── Administration ── */}
+
+            {user.role === "owner" && (
+  <>
+    <div className="my-2 border-t border-border" />
+
+    <Link
+      href="/admin"
+      onClick={() => setOpen(false)}
+      className="
+        flex w-full items-center gap-3
+        rounded-md px-3 py-2.5
+        text-sm font-medium text-red-400
+        transition-colors hover:bg-red-500/10
+      "
+    >
+      <ShieldCheck size={17} />
+      Administration
+    </Link>
+  </>
+)}
 
             {/* ── Sign out ── */}
 
