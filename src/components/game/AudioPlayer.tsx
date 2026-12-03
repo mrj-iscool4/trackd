@@ -3,6 +3,8 @@
 import {
   useRef,
   useState,
+  useEffect,
+  useCallback,
 } from "react";
 
 import {
@@ -13,7 +15,12 @@ import {
   VolumeX,
   AudioLines,
   CircleAlert,
+  LoaderCircle,
 } from "lucide-react";
+
+// ─────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────
 
 interface AudioPlayerProps {
   src: string | null;
@@ -22,9 +29,17 @@ interface AudioPlayerProps {
   disabled?: boolean;
 }
 
+// ─────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────
+
 function formatDuration(seconds: number) {
-  return seconds.toFixed(2) + "s";
+  return `${Math.max(0, seconds).toFixed(2)}s`;
 }
+
+// ─────────────────────────────────────
+// COMPONENT
+// ─────────────────────────────────────
 
 export default function AudioPlayer({
   src,
@@ -33,92 +48,211 @@ export default function AudioPlayer({
   disabled = false,
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const playbackFrame = useRef<number | null>(null);
+  const playbackPending = useRef(false);
 
   const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [volume, setVolume] = useState(0.75);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
 
-  const durationSeconds = duration / 1000;
+  const durationSeconds = Math.max(0, duration / 1000);
 
   const progress = Math.min(
     100,
     durationSeconds > 0
-      ? currentTime / durationSeconds * 100
+      ? (currentTime / durationSeconds) * 100
       : 0
   );
 
-  const unavailable = !src || disabled;
+  const unavailable =
+    !src || disabled || durationSeconds <= 0;
 
-  async function togglePlayback() {
+  // ─────────────────────────────────────
+  // PLAYBACK TRACKING
+  // ─────────────────────────────────────
+
+  const stopPlaybackTracking = useCallback(() => {
+    if (playbackFrame.current !== null) {
+      cancelAnimationFrame(playbackFrame.current);
+      playbackFrame.current = null;
+    }
+  }, []);
+
+  const updateProgress = useCallback(() => {
+    const audio = audioRef.current;
+
+    if (!audio) return;
+
+    const time = Math.min(
+      audio.currentTime,
+      durationSeconds
+    );
+
+    setCurrentTime(time);
+
+    if (audio.currentTime >= durationSeconds) {
+      audio.pause();
+      stopPlaybackTracking();
+    }
+  }, [durationSeconds, stopPlaybackTracking]);
+
+  const startPlaybackTracking = useCallback(() => {
+    stopPlaybackTracking();
+
+    function tick() {
+      const audio = audioRef.current;
+
+      if (!audio) return;
+
+      if (audio.currentTime >= durationSeconds) {
+        audio.pause();
+
+        setCurrentTime(durationSeconds);
+        setPlaying(false);
+
+        stopPlaybackTracking();
+
+        return;
+      }
+
+      setCurrentTime(audio.currentTime);
+
+      if (!audio.paused && !audio.ended) {
+        playbackFrame.current =
+          requestAnimationFrame(tick);
+      }
+    }
+
+    playbackFrame.current =
+      requestAnimationFrame(tick);
+  }, [durationSeconds, stopPlaybackTracking]);
+
+  // ─────────────────────────────────────
+  // CLEANUP
+  // ─────────────────────────────────────
+
+  useEffect(() => {
+    const audio = audioRef.current;
+
+    return () => {
+      stopPlaybackTracking();
+      audio?.pause();
+    };
+  }, [src, stopPlaybackTracking]);
+
+  useEffect(() => {
+    if (unavailable) {
+      audioRef.current?.pause();
+      stopPlaybackTracking();
+    }
+  }, [unavailable, stopPlaybackTracking]);
+
+  // ─────────────────────────────────────
+  // PLAY AUDIO
+  // ─────────────────────────────────────
+
+  async function playAudio(restart = false) {
+    const audio = audioRef.current;
+
+    if (
+      !audio ||
+      unavailable ||
+      playbackPending.current
+    ) {
+      return;
+    }
+
+    playbackPending.current = true;
+
+    setError("");
+    setLoading(true);
+
+    try {
+      if (
+        restart ||
+        audio.ended ||
+        audio.currentTime >= durationSeconds
+      ) {
+        audio.currentTime = 0;
+        setCurrentTime(0);
+      }
+
+      audio.volume = volume;
+      audio.muted = muted;
+
+      await audio.play();
+    } catch (error) {
+      setPlaying(false);
+      stopPlaybackTracking();
+
+      if (
+        !(error instanceof DOMException) ||
+        error.name !== "AbortError"
+      ) {
+        setError(
+          "Unable to play this audio clip. Please try again."
+        );
+      }
+    } finally {
+      playbackPending.current = false;
+      setLoading(false);
+    }
+  }
+
+  // ─────────────────────────────────────
+  // PLAY / PAUSE
+  // ─────────────────────────────────────
+
+  function togglePlayback() {
     const audio = audioRef.current;
 
     if (!audio || unavailable) return;
-
-    setError("");
 
     if (!audio.paused) {
       audio.pause();
       return;
     }
 
-    if (
-      audio.ended ||
-      audio.currentTime >= durationSeconds
-    ) {
-      audio.currentTime = 0;
-    }
-
-    try {
-      audio.volume = volume;
-      audio.muted = muted;
-
-      await audio.play();
-    } catch {
-      setError("Unable to play this audio clip.");
-    }
+    void playAudio();
   }
+
+  // ─────────────────────────────────────
+  // REPLAY
+  // ─────────────────────────────────────
 
   function replay() {
     const audio = audioRef.current;
 
-    if (!audio || unavailable) return;
+    if (!audio || unavailable || loading) {
+      return;
+    }
 
     audio.pause();
-    audio.currentTime = 0;
 
-    setCurrentTime(0);
-    setPlaying(false);
+    stopPlaybackTracking();
 
-    void togglePlayback();
+    void playAudio(true);
   }
 
-  function updateProgress() {
-    const audio = audioRef.current;
-
-    if (!audio) return;
-
-    setCurrentTime(audio.currentTime);
-
-    if (audio.currentTime >= durationSeconds) {
-      audio.pause();
-    }
-  }
+  // ─────────────────────────────────────
+  // VOLUME
+  // ─────────────────────────────────────
 
   function changeVolume(value: number) {
-    setVolume(value);
+    const nextVolume = Math.min(
+      1,
+      Math.max(0, value)
+    );
+
+    setVolume(nextVolume);
+    setMuted(nextVolume === 0);
 
     if (audioRef.current) {
-      audioRef.current.volume = value;
-    }
-
-    if (value > 0) {
-      setMuted(false);
-
-      if (audioRef.current) {
-        audioRef.current.muted = false;
-      }
+      audioRef.current.volume = nextVolume;
+      audioRef.current.muted = nextVolume === 0;
     }
   }
 
@@ -128,28 +262,77 @@ export default function AudioPlayer({
     setMuted(nextMuted);
 
     if (audioRef.current) {
+      if (!nextMuted && volume === 0) {
+        setVolume(0.75);
+        audioRef.current.volume = 0.75;
+      }
+
       audioRef.current.muted = nextMuted;
     }
   }
 
+  // ─────────────────────────────────────
+  // INTERFACE
+  // ─────────────────────────────────────
+
   return (
     <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
+
+      {/* AUDIO ELEMENT */}
 
       {src && (
         <audio
           ref={audioRef}
           src={src}
           preload="none"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+
+          onPlay={() => {
+            setPlaying(true);
+          }}
+
+          onPlaying={() => {
+            setPlaying(true);
+            setLoading(false);
+
+            startPlaybackTracking();
+          }}
+
+          onWaiting={() => {
+            setLoading(true);
+            stopPlaybackTracking();
+          }}
+
+          onPause={() => {
+            setPlaying(false);
+            setLoading(false);
+
+            stopPlaybackTracking();
+          }}
+
           onTimeUpdate={updateProgress}
-          onEnded={() => setPlaying(false)}
+
+          onEnded={() => {
+            setPlaying(false);
+            setLoading(false);
+
+            updateProgress();
+            stopPlaybackTracking();
+          }}
+
           onError={() => {
             setPlaying(false);
-            setError("Audio could not be loaded.");
+            setLoading(false);
+
+            stopPlaybackTracking();
+
+            setError(
+              "Audio could not be loaded. Please try again."
+            );
           }}
         />
       )}
+
+      {/* HEADER */}
 
       <div className="flex items-center justify-between">
 
@@ -173,14 +356,31 @@ export default function AudioPlayer({
 
       </div>
 
+      {/* AUDIO VISUALISER */}
+
       <div className="flex h-28 items-center justify-center">
-        <AudioLines
-          size={64}
-          strokeWidth={1.2}
-          style={{ color }}
-          className={playing ? "animate-pulse" : ""}
-        />
+
+        {loading ? (
+          <LoaderCircle
+            size={42}
+            strokeWidth={1.5}
+            style={{ color }}
+            className="animate-spin"
+          />
+        ) : (
+          <AudioLines
+            size={64}
+            strokeWidth={1.2}
+            style={{ color }}
+            className={
+              playing ? "animate-pulse" : ""
+            }
+          />
+        )}
+
       </div>
+
+      {/* PROGRESS BAR */}
 
       <div
         role="progressbar"
@@ -191,7 +391,7 @@ export default function AudioPlayer({
         className="h-1.5 overflow-hidden rounded-full bg-border"
       >
         <div
-          className="h-full rounded-full transition-[width]"
+          className="h-full rounded-full"
           style={{
             width: `${progress}%`,
             backgroundColor: color,
@@ -199,7 +399,10 @@ export default function AudioPlayer({
         />
       </div>
 
+      {/* DURATION */}
+
       <div className="mt-2 flex justify-between text-xs tabular-nums text-muted">
+
         <span>
           {formatDuration(
             Math.min(currentTime, durationSeconds)
@@ -209,43 +412,71 @@ export default function AudioPlayer({
         <span>
           {formatDuration(durationSeconds)}
         </span>
+
       </div>
+
+      {/* PLAYBACK CONTROLS */}
 
       <div className="mt-5 flex items-center justify-center gap-5">
 
+        {/* REPLAY */}
+
         <button
           type="button"
-          disabled={unavailable}
+          disabled={unavailable || loading}
           onClick={replay}
           aria-label="Replay audio"
-          className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-foreground disabled:opacity-30"
+          title="Replay"
+          className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
         >
           <RotateCcw size={20} />
         </button>
 
+        {/* PLAY / PAUSE */}
+
         <button
           type="button"
-          disabled={unavailable}
-          onClick={() => void togglePlayback()}
-          aria-label={playing ? "Pause audio" : "Play audio"}
+          disabled={unavailable || (loading && !playing)}
+          onClick={togglePlayback}
+          aria-label={
+            playing ? "Pause audio" : "Play audio"
+          }
+          title={playing ? "Pause" : "Play"}
           style={{ backgroundColor: color }}
-          className="flex size-14 items-center justify-center rounded-full text-background transition hover:brightness-110 disabled:opacity-30"
+          className="flex size-14 items-center justify-center rounded-full text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
         >
-          {playing ? (
-            <Pause size={25} fill="currentColor" />
+          {loading ? (
+            <LoaderCircle
+              size={25}
+              className="animate-spin"
+            />
+          ) : playing ? (
+            <Pause
+              size={25}
+              fill="currentColor"
+            />
           ) : (
-            <Play size={25} fill="currentColor" />
+            <Play
+              size={25}
+              fill="currentColor"
+              className="ml-0.5"
+            />
           )}
         </button>
+
+        {/* MUTE */}
 
         <button
           type="button"
           disabled={unavailable}
           onClick={toggleMute}
-          aria-label={muted ? "Unmute audio" : "Mute audio"}
-          className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-foreground disabled:opacity-30"
+          aria-label={
+            muted ? "Unmute audio" : "Mute audio"
+          }
+          title={muted ? "Unmute" : "Mute"}
+          className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
         >
-          {muted ? (
+          {muted || volume === 0 ? (
             <VolumeX size={20} />
           ) : (
             <Volume2 size={20} />
@@ -254,7 +485,10 @@ export default function AudioPlayer({
 
       </div>
 
-      <div className="mx-auto mt-4 flex max-w-32 items-center">
+      {/* VOLUME SLIDER */}
+
+      <div className="mx-auto mt-5 flex max-w-40 items-center gap-3">
+
         <input
           type="range"
           aria-label="Audio volume"
@@ -264,12 +498,24 @@ export default function AudioPlayer({
           value={muted ? 0 : volume}
           disabled={unavailable}
           onChange={(event) =>
-            changeVolume(Number(event.target.value))
+            changeVolume(
+              Number(event.target.value)
+            )
           }
           style={{ accentColor: color }}
-          className="w-full disabled:opacity-30"
+          className="w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
         />
+
+        <span className="w-9 shrink-0 text-right text-[10px] tabular-nums text-muted">
+          {muted
+            ? 0
+            : Math.round(volume * 100)}
+          %
+        </span>
+
       </div>
+
+      {/* UNAVAILABLE MESSAGE */}
 
       {!src && (
         <p className="mt-5 text-center text-xs text-muted">
@@ -277,12 +523,18 @@ export default function AudioPlayer({
         </p>
       )}
 
+      {/* ERROR MESSAGE */}
+
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-center justify-center gap-2 text-xs text-red-400"
+          className="mt-5 flex items-center justify-center gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-400"
         >
-          <CircleAlert size={15} />
+          <CircleAlert
+            size={15}
+            className="shrink-0"
+          />
+
           {error}
         </div>
       )}

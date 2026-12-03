@@ -82,10 +82,16 @@ export default function GameClient({
   // AUDIO SOURCE
   // Connected in the secure audio delivery stage.
 
-  const audioSrc: string | null = null;
+const audioSrc =
+  session?.status === "in_progress"
+    ? `/api/game/audio?session=${
+        session.id
+      }&attempt=${
+        session.attemptsUsed + 1
+      }`
+    : null;
 
-  const gameplayEnabled =
-    Boolean(audioSrc) || testMode;
+const gameplayEnabled = testMode;
 
   const finished = Boolean(
     session && session.status !== "in_progress"
@@ -294,7 +300,7 @@ export default function GameClient({
 
       {/* Testing notice */}
 
-      {testMode && !audioSrc && (
+      {testMode && (
         <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 text-xs leading-relaxed text-amber-400">
 
           <FlaskConical
@@ -307,11 +313,11 @@ export default function GameClient({
               Developer testing mode
             </p>
 
-            <p className="mt-1">
-              Audio is not connected. Guesses, attempts
-              and XP rewards are live and will affect
-              your account statistics.
-            </p>
+<p className="mt-1">
+  Gameplay is currently restricted to developer
+  testing. Audio requires an approved source.
+  XP and statistics are live.
+</p>
           </div>
 
         </div>

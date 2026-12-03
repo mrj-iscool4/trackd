@@ -168,3 +168,52 @@ export async function getDeezerTrack(
 export const deezerProvider: MusicSearchProvider = {
   search: searchDeezer,
 };
+
+export interface DeezerPreview {
+  trackId: string;
+  url: string;
+}
+
+export async function getDeezerPreview(
+  trackId: string
+): Promise<DeezerPreview | null> {
+  if (!/^\d{1,20}$/.test(trackId)) {
+    throw new Error("Invalid Deezer track ID.");
+  }
+
+  const response = await deezerRequest(
+    `/track/${trackId}`
+  );
+
+  const track = deezerTrackSchema.parse(
+    response
+  );
+
+  if (!track.preview) {
+    return null;
+  }
+
+  const url = new URL(track.preview);
+
+  const hostname = url.hostname.toLowerCase();
+
+  const validHost =
+    hostname === "dzcdn.net" ||
+    hostname.endsWith(".dzcdn.net") ||
+    hostname === "deezer.com" ||
+    hostname.endsWith(".deezer.com");
+
+  if (
+    url.protocol !== "https:" ||
+    !validHost ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error("Invalid preview URL.");
+  }
+
+  return {
+    trackId: String(track.id),
+    url: url.toString(),
+  };
+}
