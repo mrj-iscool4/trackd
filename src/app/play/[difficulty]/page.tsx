@@ -48,10 +48,11 @@ async function GameContent({
   }
 
   return (
-    <GameClient
-      key={difficulty}
-      difficulty={difficulty}
-    />
+<GameClient
+  key={difficulty}
+  difficulty={difficulty}
+  testMode={user.role === "owner"}
+/>
   );
 }
 

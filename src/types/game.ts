@@ -105,6 +105,17 @@ export interface DailyOverview {
 export interface GuessResponse {
   success: boolean;
   error?: string;
+
+  result?: AttemptResult;
   session?: GameSession;
+
   newlyUnlockedTitles?: string[];
+
+  rewards?: {
+    challengeXP: number;
+    completionBonus: number;
+    perfectBonus: number;
+    totalAwarded: number;
+    newlyUnlockedTitles: string[];
+  } | null;
 }

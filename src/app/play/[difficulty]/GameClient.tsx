@@ -1,17 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import {
+  useState,
+  useTransition,
+} from "react";
+
 import Link from "next/link";
 
 import {
   ArrowLeft,
   Play,
-  LoaderCircle,
-  CircleAlert,
-  CircleCheck,
-  Clock,
   Zap,
   Headphones,
+  LoaderCircle,
+  CircleAlert,
+  SkipForward,
+  ArrowRight,
+  FlaskConical,
 } from "lucide-react";
 
 import {
@@ -19,16 +24,37 @@ import {
   type DifficultyId,
 } from "@/config/difficulties";
 
-import { startGame } from "../actions";
+import {
+  startGame,
+  submitGuess,
+} from "../actions";
+
+import AudioPlayer from
+  "@/components/game/AudioPlayer";
+
+import AttemptIndicator from
+  "@/components/game/AttemptIndicator";
+
+import GuessHistory from
+  "@/components/game/GuessHistory";
+
+import GameResult from
+  "@/components/game/GameResult";
+
+import SongSearch from
+  "@/components/music/SongSearch";
 
 import type { GameSession } from "@/types/game";
+import type { MusicTrack } from "@/lib/music/types";
 
 interface GameClientProps {
   difficulty: DifficultyId;
+  testMode?: boolean;
 }
 
 export default function GameClient({
   difficulty,
+  testMode = false,
 }: GameClientProps) {
   const config = getDifficulty(difficulty);
   const Icon = config.icon;
@@ -36,12 +62,52 @@ export default function GameClient({
   const [session, setSession] =
     useState<GameSession | null>(null);
 
+  const [selected, setSelected] =
+    useState<MusicTrack | null>(null);
+
   const [error, setError] = useState("");
+
+  const [unlockedTitles, setUnlockedTitles] =
+    useState<string[]>([]);
+
+  const [completionBonus, setCompletionBonus] =
+    useState(0);
+
+  const [perfectBonus, setPerfectBonus] =
+    useState(0);
 
   const [pending, startTransition] =
     useTransition();
 
+  // AUDIO SOURCE
+  // Connected in the secure audio delivery stage.
+
+  const audioSrc: string | null = null;
+
+  const gameplayEnabled =
+    Boolean(audioSrc) || testMode;
+
+  const finished = Boolean(
+    session && session.status !== "in_progress"
+  );
+
+  const excludedIds =
+    session?.attempts
+      .filter((attempt) => attempt.guessedTrack)
+      .map(
+        (attempt) =>
+          `${attempt.guessedTrack!.provider}:${
+            attempt.guessedTrack!.providerId
+          }`
+      ) ?? [];
+
+  // ─────────────────────────────────────
+  // START OR RESUME CHALLENGE
+  // ─────────────────────────────────────
+
   function handleStart() {
+    if (pending || !gameplayEnabled) return;
+
     setError("");
 
     startTransition(async () => {
@@ -50,7 +116,8 @@ export default function GameClient({
 
         if (!result.success || !result.session) {
           setError(
-            result.error ?? "Unable to load challenge."
+            result.error ??
+            "Unable to load challenge."
           );
 
           return;
@@ -58,158 +125,413 @@ export default function GameClient({
 
         setSession(result.session);
       } catch {
-        setError("Unable to load challenge.");
+        setError(
+          "Unable to connect to the game server."
+        );
       }
     });
   }
 
+  // ─────────────────────────────────────
+  // SUBMIT GUESS OR SKIP
+  // ─────────────────────────────────────
+
+  function handleGuess(skip = false) {
+    if (
+      !session ||
+      pending ||
+      !gameplayEnabled ||
+      session.status !== "in_progress"
+    ) {
+      return;
+    }
+
+    if (!skip && !selected) return;
+
+    setError("");
+
+    const trackId = skip
+      ? null
+      : selected!.providerId;
+
+    const submittedTrack = skip
+      ? null
+      : selected;
+
+    const expectedAttempt =
+      session.attemptsUsed + 1;
+
+    startTransition(async () => {
+      try {
+        const result = await submitGuess(
+          session.id,
+          expectedAttempt,
+          trackId
+        );
+
+        if (!result.success || !result.session) {
+          setError(
+            result.error ??
+            "Unable to submit your guess."
+          );
+
+          return;
+        }
+
+        const updatedSession = result.session;
+
+        // Display live Deezer metadata when a track
+        // has not yet been imported into Supabase.
+
+        const previousGuesses = new Map(
+          session.attempts.map((attempt) => [
+            attempt.attemptNumber,
+            attempt.guessedTrack,
+          ])
+        );
+
+        updatedSession.attempts =
+          updatedSession.attempts.map((attempt) => {
+            if (
+              attempt.attemptNumber === expectedAttempt &&
+              submittedTrack
+            ) {
+              return {
+                ...attempt,
+                guessedTrack: {
+                  provider: submittedTrack.provider,
+                  providerId: submittedTrack.providerId,
+                  title: submittedTrack.title,
+                  artist: submittedTrack.artist,
+                  artwork: submittedTrack.artwork,
+                },
+              };
+            }
+
+            return {
+              ...attempt,
+              guessedTrack:
+                previousGuesses.get(
+                  attempt.attemptNumber
+                ) ?? attempt.guessedTrack,
+            };
+          });
+
+        setSession(updatedSession);
+        setSelected(null);
+
+        setUnlockedTitles(
+          result.newlyUnlockedTitles ?? []
+        );
+
+        setCompletionBonus(
+          result.rewards?.completionBonus ?? 0
+        );
+
+        setPerfectBonus(
+          result.rewards?.perfectBonus ?? 0
+        );
+      } catch {
+        setError(
+          "Unable to connect to the game server."
+        );
+      }
+    });
+  }
+
+  // ─────────────────────────────────────
+  // GAME INTERFACE
+  // ─────────────────────────────────────
+
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 py-8">
+    <div className="mx-auto w-full max-w-2xl space-y-6 px-5 pb-12 pt-8">
 
-      <Link
-        href="/play"
-        className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground"
-      >
-        <ArrowLeft size={16} />
-        Daily challenges
-      </Link>
+      {/* Navigation */}
 
-      <section className="mt-6 rounded-xl border border-border bg-surface p-6 sm:p-8">
+      <div className="flex items-center justify-between">
+
+        <Link
+          href="/play"
+          className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground"
+        >
+          <ArrowLeft size={16} />
+          Daily challenges
+        </Link>
+
+        <span className="text-xs text-subtle">
+          Daily game
+        </span>
+
+      </div>
+
+      {/* Difficulty header */}
+
+      <header className="py-3 text-center">
 
         <div
-          className="mx-auto flex size-16 items-center justify-center rounded-2xl"
+          className="mx-auto flex size-16 items-center justify-center rounded-2xl border"
           style={{
             color: config.color,
-            backgroundColor: `${config.color}15`,
+            backgroundColor: `${config.color}12`,
+            borderColor: `${config.color}25`,
           }}
         >
           <Icon size={32} />
         </div>
 
         <h1
-          className="mt-5 text-center text-3xl font-bold tracking-tight"
+          className="mt-5 text-3xl font-bold tracking-tight"
           style={{ color: config.color }}
         >
           {config.name}
         </h1>
 
-        <p className="mt-2 text-center text-sm text-muted">
-          {config.description}
+        <p className="mt-2 text-sm text-muted">
+          Identify the song from the audio clip.
         </p>
 
-        <div className="mt-6 grid grid-cols-3 gap-3">
+      </header>
 
-          {[
-            {
-              icon: Headphones,
-              label: "Initial clip",
-              value: `${config.audioDurations[0] / 1000}s`,
-            },
-            {
-              icon: Clock,
-              label: "Attempts",
-              value: "6",
-            },
-            {
-              icon: Zap,
-              label: "Maximum XP",
-              value: config.xpReward.toLocaleString("en-GB"),
-            },
-          ].map((item) => {
-            const ItemIcon = item.icon;
+      {/* Testing notice */}
 
-            return (
-              <div
-                key={item.label}
-                className="rounded-lg border border-border bg-background p-3 text-center"
-              >
-                <ItemIcon
-                  size={18}
-                  className="mx-auto text-muted"
-                />
+      {testMode && !audioSrc && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 text-xs leading-relaxed text-amber-400">
 
-                <p className="mt-2 text-lg font-semibold">
-                  {item.value}
-                </p>
+          <FlaskConical
+            size={18}
+            className="shrink-0"
+          />
 
-                <p className="mt-1 text-xs text-muted">
-                  {item.label}
-                </p>
-              </div>
-            );
-          })}
+          <div>
+            <p className="font-semibold">
+              Developer testing mode
+            </p>
+
+            <p className="mt-1">
+              Audio is not connected. Guesses, attempts
+              and XP rewards are live and will affect
+              your account statistics.
+            </p>
+          </div>
 
         </div>
+      )}
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-6 flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400"
-          >
-            <CircleAlert size={18} />
-            {error}
+      {/* Error message */}
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400"
+        >
+          <CircleAlert
+            size={18}
+            className="shrink-0"
+          />
+
+          {error}
+        </div>
+      )}
+
+      {/* Start screen */}
+
+      {!session && (
+        <section className="rounded-xl border border-border bg-surface p-6">
+
+          <div className="grid grid-cols-3 gap-3">
+
+            <div className="rounded-lg border border-border bg-background p-3 text-center">
+
+              <Headphones
+                size={19}
+                className="mx-auto text-muted"
+              />
+
+              <p className="mt-3 text-lg font-semibold">
+                {config.audioDurations[0] / 1000}s
+              </p>
+
+              <p className="mt-1 text-xs text-muted">
+                Initial clip
+              </p>
+
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-3 text-center">
+
+              <Icon
+                size={19}
+                className="mx-auto text-muted"
+              />
+
+              <p className="mt-3 text-lg font-semibold">
+                6
+              </p>
+
+              <p className="mt-1 text-xs text-muted">
+                Attempts
+              </p>
+
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-3 text-center">
+
+              <Zap
+                size={19}
+                className="mx-auto text-primary"
+              />
+
+              <p className="mt-3 text-lg font-semibold text-primary">
+                {config.xpReward.toLocaleString("en-GB")}
+              </p>
+
+              <p className="mt-1 text-xs text-muted">
+                Maximum XP
+              </p>
+
+            </div>
+
           </div>
-        )}
 
-        {!session ? (
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || !gameplayEnabled}
             onClick={handleStart}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-background transition hover:bg-primary-hover disabled:opacity-50"
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3.5 text-sm font-semibold text-background transition hover:bg-primary-hover disabled:opacity-40"
           >
             {pending ? (
               <LoaderCircle
-                size={17}
+                size={18}
                 className="animate-spin"
               />
             ) : (
-              <Play size={17} />
+              <Play size={18} />
             )}
 
             {pending
               ? "Loading challenge..."
-              : "Start or resume challenge"}
+              : gameplayEnabled
+                ? "Start or resume challenge"
+                : "Audio unavailable"}
           </button>
-        ) : (
-          <div className="mt-6 rounded-lg border border-primary/20 bg-primary-muted p-4">
 
-            <div className="flex items-center gap-2 font-medium text-primary">
-              <CircleCheck size={18} />
-              Challenge loaded
+        </section>
+      )}
+
+      {/* Active gameplay */}
+
+      {session && !finished && (
+        <>
+
+          <AudioPlayer
+            key={`${session.id}:${session.attemptsUsed}`}
+            src={audioSrc}
+            duration={session.currentAudioDuration}
+            color={config.color}
+            disabled={pending}
+          />
+
+          <section className="space-y-4">
+
+            <div className="flex items-center justify-between">
+
+              <h2 className="text-sm font-semibold">
+                Attempt {session.attemptsUsed + 1}
+                {" of "}
+                {session.challenge.maxAttempts}
+              </h2>
+
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                <Zap size={16} />
+
+                {session.potentialXP.toLocaleString("en-GB")}
+                {" XP"}
+              </div>
+
             </div>
 
-            <div className="mt-4 space-y-2 text-sm text-muted">
+            <AttemptIndicator
+              session={session}
+              color={config.color}
+            />
 
-              <p>
-                Status: {session.status.replaceAll("_", " ")}
-              </p>
+            <SongSearch
+              selected={selected}
+              onSelect={setSelected}
+              disabled={pending || !gameplayEnabled}
+              excludedIds={excludedIds}
+            />
 
-              <p>
-                Attempts used: {session.attemptsUsed}/6
-              </p>
+            <div className="grid grid-cols-[1fr_2fr] gap-3">
 
-              <p>
-                Potential XP: {session.potentialXP}
-              </p>
+              <button
+                type="button"
+                disabled={pending || !gameplayEnabled}
+                onClick={() => handleGuess(true)}
+                className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-sm font-medium text-muted transition hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+              >
+                <SkipForward size={16} />
+                Skip
+              </button>
 
-              {session.status !== "in_progress" && (
-                <p>
-                  XP earned: {session.xpEarned}
-                </p>
-              )}
+              <button
+                type="button"
+                disabled={
+                  !selected ||
+                  pending ||
+                  !gameplayEnabled
+                }
+                onClick={() => handleGuess(false)}
+                className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {pending ? (
+                  <LoaderCircle
+                    size={17}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <ArrowRight size={17} />
+                )}
+
+                {pending
+                  ? "Processing..."
+                  : "Submit guess"}
+              </button>
 
             </div>
 
-            <p className="mt-4 text-xs text-muted">
-              Gameplay audio and guess controls are
-              currently under development.
-            </p>
+          </section>
 
-          </div>
-        )}
+        </>
+      )}
 
-      </section>
+      {/* Finished gameplay */}
+
+      {session && finished && (
+        <>
+
+          <GameResult
+            session={session}
+            newlyUnlockedTitles={unlockedTitles}
+            completionBonus={completionBonus}
+            perfectBonus={perfectBonus}
+          />
+
+          <AttemptIndicator
+            session={session}
+            color={config.color}
+          />
+
+        </>
+      )}
+
+      {/* Previous guesses */}
+
+      {session && (
+        <GuessHistory
+          attempts={session.attempts}
+        />
+      )}
 
     </div>
   );
