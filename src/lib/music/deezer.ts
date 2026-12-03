@@ -217,3 +217,43 @@ export async function getDeezerPreview(
     url: url.toString(),
   };
 }
+
+export async function getDeezerChartTracks(
+  limit = 100
+): Promise<MusicTrack[]> {
+  const response = await deezerRequest(
+    "/chart/0/tracks",
+    {
+      limit: String(
+        Math.min(100, Math.max(1, limit))
+      ),
+    }
+  );
+
+  const result = z.object({
+    data: z.array(deezerTrackSchema),
+  }).parse(response);
+
+  return result.data.map(normaliseTrack);
+}
+
+export async function searchDeezerArtistTracks(
+  artist: string,
+  limit = 25
+): Promise<MusicTrack[]> {
+  const safeArtist = artist.replaceAll('"', "");
+
+  const result = await searchDeezer(
+    `artist:"${safeArtist}"`,
+    limit
+  );
+
+  const normalisedArtist =
+    artist.trim().toLowerCase();
+
+  return result.tracks.filter(
+    (track) =>
+      track.artist.trim().toLowerCase() ===
+      normalisedArtist
+  );
+}
