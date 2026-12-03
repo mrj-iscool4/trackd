@@ -78,6 +78,7 @@ const SAFE_ERRORS = new Set([
   "Too many guesses",
   "Unable to start challenge",
   "Unable to submit guess",
+  "Legal requirements incomplete",
 ]);
 
 function getGameplayError(
@@ -132,17 +133,27 @@ async function authoriseGameplay():
       };
     }
 
-    const access = await getGameplayAccess();
+const access = await getGameplayAccess();
 
-    if (!access.allowed) {
-      return {
-        allowed: false,
-        error:
-          access.reason === "account_restricted"
-            ? "Your account is restricted from gameplay."
-            : "Gameplay is currently unavailable.",
-      };
-    }
+if (!access.allowed) {
+  if (
+    access.reason === "legal_requirements_required"
+  ) {
+    return {
+      allowed: false,
+      error:
+        "Please complete your account requirements before playing.",
+    };
+  }
+
+  return {
+    allowed: false,
+    error:
+      access.reason === "account_restricted"
+        ? "Your account is restricted from gameplay."
+        : "Gameplay is currently unavailable.",
+  };
+}
 
     // Rate limiting is enforced atomically
     // by the gameplay RPCs.

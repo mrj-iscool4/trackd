@@ -1,5 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+
+import {
+  NextRequest,
+  NextResponse,
+} from "next/server";
+
 import { createClient } from "@/lib/supabase/server";
+import { getMyLegalStatus } from "@/lib/legal/status";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
@@ -23,6 +29,17 @@ export async function GET(request: NextRequest) {
   if (error) {
     return NextResponse.redirect(
       new URL("/auth/login?error=confirmation", origin)
+    );
+  }
+
+  const legalStatus = await getMyLegalStatus();
+
+  if (
+    !legalStatus ||
+    !legalStatus.requirementsCompleted
+  ) {
+    return NextResponse.redirect(
+      new URL("/account/eligibility", origin)
     );
   }
 

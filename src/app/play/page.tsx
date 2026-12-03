@@ -42,9 +42,15 @@ async function PlayContent() {
 
   // Gameplay access enforcement
 
-  const access = await getGameplayAccess();
+const access = await getGameplayAccess();
 
-  if (!access.allowed) {
+if (
+  access.reason === "legal_requirements_required"
+) {
+  redirect("/account/eligibility");
+}
+
+if (!access.allowed) {
     return (
       <div className="mx-auto w-full max-w-6xl space-y-4 px-6 py-8">
 

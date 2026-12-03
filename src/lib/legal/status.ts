@@ -1,6 +1,7 @@
 
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
@@ -52,32 +53,34 @@ export type LegalStatus = z.infer<
 // LEGAL STATUS
 // =========================================
 
-export async function getMyLegalStatus():
-  Promise<LegalStatus | null> {
-  const supabase = await createClient();
+export const getMyLegalStatus = cache(
+  async (): Promise<LegalStatus | null> => {
+    const supabase = await createClient();
 
-  const { data, error } = await supabase.rpc(
-    "get_my_legal_status"
-  );
-
-  if (error) {
-    console.error(
-      "[LEGAL STATUS]",
-      error.code
+    const { data, error } = await supabase.rpc(
+      "get_my_legal_status"
     );
 
-    return null;
+    if (error) {
+      console.error(
+        "[LEGAL STATUS]",
+        error.code
+      );
+
+      return null;
+    }
+
+    const parsed =
+      legalStatusSchema.safeParse(data);
+
+    if (!parsed.success) {
+      console.error(
+        "[LEGAL STATUS] Invalid response"
+      );
+
+      return null;
+    }
+
+    return parsed.data;
   }
-
-  const parsed = legalStatusSchema.safeParse(data);
-
-  if (!parsed.success) {
-    console.error(
-      "[LEGAL STATUS] Invalid response"
-    );
-
-    return null;
-  }
-
-  return parsed.data;
-}
+);

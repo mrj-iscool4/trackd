@@ -1,4 +1,3 @@
-
 import type { Metadata } from "next";
 
 import { ShieldCheck } from "lucide-react";
@@ -90,6 +89,44 @@ const sections: LegalSection[] = [
           <li>Account creation and update dates.</li>
         </ul>
 
+        <h3>Age eligibility and legal records</h3>
+
+        <p>
+          To establish account eligibility and record
+          acceptance of our policies, Trackd collects:
+        </p>
+
+        <ul>
+          <li>Your declared age category.</li>
+          <li>The method used to establish age eligibility.</li>
+          <li>The date and time of your age declaration.</li>
+          <li>The version of the Terms of Service accepted.</li>
+          <li>The version of the Privacy Policy acknowledged.</li>
+          <li>Acceptance and acknowledgement timestamps.</li>
+          <li>The method by which policy acceptance was recorded.</li>
+        </ul>
+
+        <p>
+          This information is stored separately from
+          your public player profile. Age declarations
+          are currently self-reported and do not
+          constitute independently verified age.
+          Registration declarations are also transmitted
+          through Supabase authentication metadata.
+        </p>
+
+        <p>
+          Trackd does not currently require you to
+          provide your full date of birth during
+          registration.
+        </p>
+
+        <p>
+          Acknowledging our Privacy Policy does not
+          constitute consent to personalised
+          advertising or optional tracking.
+        </p>
+
         <h3>Profile information</h3>
 
         <p>
@@ -162,6 +199,14 @@ const sections: LegalSection[] = [
           We process personal information for
           purposes related to operating, maintaining
           and protecting Trackd.
+        </p>
+
+        <p>
+          We also process age eligibility and policy
+          acceptance records to administer account
+          requirements, apply age-related protections
+          and maintain records of the terms accepted
+          by users.
         </p>
 
         <ul>

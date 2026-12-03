@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getGameplayAccess } from "@/lib/security/access";
+import { canManageProfile } from "@/lib/security/account-access";
 
 export interface SettingsState {
   error?: string;
@@ -56,10 +56,12 @@ export async function updateProfile(
     };
   }
 
-  const access = await getGameplayAccess();
-  if (!access.allowed) {
-    return { error: "Account settings are temporarily unavailable." };
-  }
+if (!(await canManageProfile())) {
+  return {
+    error:
+      "Account settings are temporarily unavailable.",
+  };
+}
 
   const { data: previousProfile } = await supabase
     .from("profiles")

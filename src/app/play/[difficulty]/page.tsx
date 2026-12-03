@@ -140,9 +140,15 @@ async function GameContent({
 
   // Enforce account restrictions and platform settings.
 
-  const access = await getGameplayAccess();
+const access = await getGameplayAccess();
 
-  if (!access.allowed) {
+if (
+  access.reason === "legal_requirements_required"
+) {
+  redirect("/account/eligibility");
+}
+
+if (!access.allowed) {
     return (
       <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
 

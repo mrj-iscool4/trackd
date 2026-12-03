@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { legalConfig } from "@/config/legal";
+import { getMyLegalStatus } from "@/lib/legal/status";
 
 // ─────────────────────────────────────────
 // TYPES
@@ -250,6 +251,7 @@ export async function register(
 // LOGIN
 // ─────────────────────────────────────────
 
+
 export async function login(
   _previousState: AuthState,
   formData: FormData
@@ -287,7 +289,7 @@ export async function login(
       .eq("id", data.user.id)
       .single();
 
-  if (profileError) {
+  if (profileError || !profile) {
     return {
       error: "Unable to retrieve your profile.",
     };
@@ -295,12 +297,26 @@ export async function login(
 
   revalidatePath("/", "layout");
 
-  if (!profile?.setup_completed) {
+  // Check current legal requirements.
+
+  const legalStatus = await getMyLegalStatus();
+
+  if (
+    !legalStatus ||
+    !legalStatus.requirementsCompleted
+  ) {
+    redirect("/account/eligibility");
+  }
+
+  // Check whether profile setup is required.
+
+  if (!profile.setup_completed) {
     redirect("/account/setup");
   }
 
   redirect("/");
 }
+
 
 // ─────────────────────────────────────────
 // LOGOUT
