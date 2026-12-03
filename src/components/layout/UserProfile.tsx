@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import Link from "next/link";
 
 import {
@@ -12,36 +12,13 @@ import {
   Trophy,
   Bell,
   Zap,
+  Award,
 } from "lucide-react";
 
+import RoleBadge from "@/components/ui/RoleBadge";
 import { logout } from "@/app/auth/actions";
-import type { User, AccountRole } from "@/types/user";
 
-const ROLE_CONFIG: Record<
-  AccountRole,
-  { name: string; color: string }
-> = {
-  owner: {
-    name: "Owner",
-    color: "#EF4444",
-  },
-  administrator: {
-    name: "Administrator",
-    color: "#F97316",
-  },
-  developer: {
-    name: "Developer",
-    color: "#A855F7",
-  },
-  moderator: {
-    name: "Moderator",
-    color: "#3B82F6",
-  },
-  member: {
-    name: "Member",
-    color: "#929D91",
-  },
-};
+import type { User } from "@/types/user";
 
 interface UserProfileProps {
   user: User;
@@ -53,11 +30,8 @@ export default function UserProfile({
   const [open, setOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const role = ROLE_CONFIG[user.role] ?? ROLE_CONFIG.member;
-
-  const rankName = user.title?.name ?? role.name;
-  const rankColor = user.title?.color ?? role.color;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownId = useId();
 
   useEffect(() => {
     function handleClick(event: MouseEvent) {
@@ -70,8 +44,9 @@ export default function UserProfile({
     }
 
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && open) {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     }
 
@@ -82,7 +57,7 @@ export default function UserProfile({
       document.removeEventListener("mousedown", handleClick);
       document.removeEventListener("keydown", handleKey);
     };
-  }, []);
+  }, [open]);
 
   return (
     <div className="flex items-center gap-4">
@@ -91,23 +66,34 @@ export default function UserProfile({
       <button
         type="button"
         disabled
+        title="Notifications — coming soon"
         aria-label="Notifications — coming soon"
         className="hidden size-10 items-center justify-center rounded-lg text-muted opacity-50 sm:flex"
       >
         <Bell size={20} />
       </button>
 
+      {/* Separator */}
       <div className="hidden h-8 w-px bg-border sm:block" />
 
-      {/* Account */}
+      {/* Account container */}
       <div ref={containerRef} className="relative">
+
+        {/* Account trigger */}
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-label="Account menu"
           aria-expanded={open}
-          className="flex items-center gap-3 rounded-lg p-2 transition hover:bg-surface"
+          aria-controls={open ? dropdownId : undefined}
+          className={`
+            flex items-center gap-3 rounded-lg p-2
+            transition-colors hover:bg-surface
+            ${open ? "bg-surface" : ""}
+          `}
         >
+
           {/* Profile picture */}
           <div className="relative shrink-0">
             <div className="flex size-11 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-hover">
@@ -125,7 +111,7 @@ export default function UserProfile({
               )}
             </div>
 
-            {/* Verification */}
+            {/* Verification badge */}
             {user.verified && (
               <div
                 title="Verified account"
@@ -134,56 +120,79 @@ export default function UserProfile({
                 <BadgeCheck
                   size={18}
                   className="fill-primary text-background"
+                  aria-label="Verified account"
                 />
               </div>
             )}
           </div>
 
           {/* Display information */}
-          <div className="hidden text-left sm:block">
+          <div className="hidden min-w-0 text-left sm:block">
             <p className="max-w-40 truncate text-sm font-semibold">
               {user.displayName}
             </p>
 
-            <p
-              className="mt-0.5 text-xs font-medium"
-              style={{ color: rankColor }}
-            >
-              {rankName}
-            </p>
+            <div className="mt-0.5 flex items-center">
+              <RoleBadge
+                role={user.role}
+                size="sm"
+              />
+            </div>
           </div>
 
+          {/* Dropdown indicator */}
           <ChevronDown
             size={15}
-            className={`text-muted transition-transform ${
-              open ? "rotate-180" : ""
-            }`}
+            className={`
+              shrink-0 text-muted transition-transform
+              ${open ? "rotate-180" : ""}
+            `}
           />
         </button>
 
-        {/* Dropdown */}
+        {/* Account dropdown */}
         {open && (
-          <div className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-xl border border-border bg-surface shadow-xl">
+          <div
+            id={dropdownId}
+            className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+          >
 
             {/* Account information */}
             <div className="border-b border-border p-4">
+
               <p className="truncate text-sm font-semibold">
                 {user.displayName}
               </p>
 
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 truncate text-xs text-muted">
                 @{user.username}
               </p>
 
-              <p
-                className="mt-2 text-xs font-medium"
-                style={{ color: role.color }}
-              >
-                {role.name}
-              </p>
+              {/* Account role */}
+              <div className="mt-3">
+                <RoleBadge
+                  role={user.role}
+                  variant="badge"
+                  size="sm"
+                />
+              </div>
 
-              {/* XP */}
-              <div className="mt-4 flex items-center justify-between rounded-lg bg-background px-3 py-2.5">
+              {/* Equipped profile title */}
+              {user.title && (
+                <div
+                  className="mt-3 flex items-center gap-1.5 text-xs font-medium"
+                  style={{ color: user.title.color }}
+                >
+                  <Award size={14} strokeWidth={2} />
+
+                  <span className="truncate">
+                    {user.title.name}
+                  </span>
+                </div>
+              )}
+
+              {/* Total XP */}
+              <div className="mt-4 flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2.5">
                 <div className="flex items-center gap-2">
                   <Zap
                     size={16}
@@ -201,13 +210,14 @@ export default function UserProfile({
               </div>
             </div>
 
-            {/* Navigation */}
+            {/* Account navigation */}
             <div className="space-y-1 p-2">
+
               {!user.setupCompleted && (
                 <Link
                   href="/account/setup"
                   onClick={() => setOpen(false)}
-                  className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-primary hover:bg-surface-hover"
+                  className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-primary transition hover:bg-surface-hover"
                 >
                   <UserRound size={17} />
                   Complete profile
@@ -215,7 +225,9 @@ export default function UserProfile({
               )}
 
               <button
+                type="button"
                 disabled
+                title="Coming soon"
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-muted opacity-50"
               >
                 <UserRound size={17} />
@@ -223,7 +235,9 @@ export default function UserProfile({
               </button>
 
               <button
+                type="button"
                 disabled
+                title="Coming soon"
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-muted opacity-50"
               >
                 <Trophy size={17} />
@@ -231,7 +245,9 @@ export default function UserProfile({
               </button>
 
               <button
+                type="button"
                 disabled
+                title="Coming soon"
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-muted opacity-50"
               >
                 <Settings size={17} />
@@ -244,7 +260,7 @@ export default function UserProfile({
               <form action={logout}>
                 <button
                   type="submit"
-                  className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-red-400 transition hover:bg-red-500/10"
+                  className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-red-400 transition-colors hover:bg-red-500/10"
                 >
                   <LogOut size={17} />
                   Sign out
