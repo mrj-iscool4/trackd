@@ -171,6 +171,7 @@ export default function AudioPlayer({
     setLoading(true);
 
     try {
+      if (audio.error) audio.load();
       if (
         restart ||
         audio.ended ||
@@ -276,7 +277,7 @@ export default function AudioPlayer({
   // ─────────────────────────────────────
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
+    <section className="overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
 
       {/* AUDIO ELEMENT */}
 
@@ -333,52 +334,57 @@ export default function AudioPlayer({
       )}
 
       {/* HEADER */}
-
-      <div className="flex items-center justify-between">
-
-        <div className="flex items-center gap-2">
-          <AudioLines
-            size={17}
-            className="text-muted"
-          />
-
-          <span className="text-xs font-medium uppercase tracking-wider text-muted">
-            Audio clip
-          </span>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-background" style={{ color }}>
+            <AudioLines size={20} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-foreground">Listen to the clip</p>
+            <p className="mt-0.5 text-xs text-muted">Identify the song</p>
+          </div>
         </div>
-
-        <span
-          style={{ color }}
-          className="text-sm font-semibold tabular-nums"
-        >
+        <span style={{ color }} className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold tabular-nums">
           {formatDuration(durationSeconds)}
         </span>
-
       </div>
 
-      {/* AUDIO VISUALISER */}
-
-      <div className="flex h-28 items-center justify-center">
-
-        {loading ? (
-          <LoaderCircle
-            size={42}
-            strokeWidth={1.5}
-            style={{ color }}
-            className="animate-spin"
-          />
-        ) : (
-          <AudioLines
-            size={64}
-            strokeWidth={1.2}
-            style={{ color }}
-            className={
-              playing ? "animate-pulse" : ""
-            }
-          />
-        )}
-
+      {/* Decorative waveform; it does not analyse the remote audio. */}
+      <div className="relative mt-5 overflow-hidden rounded-xl border border-border bg-background px-3 py-5 sm:px-5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: `radial-gradient(ellipse at center, ${color}, transparent 70%)` }} />
+        <div aria-hidden="true" className="relative flex h-24 items-center justify-center gap-[3px] sm:gap-[4px]">
+          {Array.from({ length: 48 }, (_, index) => {
+            const height = 12 + Math.abs(Math.sin(index * 1.37) * Math.cos(index * 0.19)) * 72;
+            const passed = (index + 0.5) / 48 <= progress / 100;
+            return (
+              <span
+                key={index}
+                className="min-w-0 max-w-[5px] flex-1 rounded-full transition-colors duration-150 motion-reduce:transition-none"
+                style={{
+                  height: `${height}%`,
+                  backgroundColor: passed || (playing && !loading) ? color : "currentColor",
+                  color: "var(--color-border)",
+                  opacity: passed ? 1 : playing && !loading ? 0.48 : 0.9,
+                  animation: playing && !loading ? `trackd-audio-wave ${0.65 + (index % 7) * 0.11}s ease-in-out ${index * -0.055}s infinite` : undefined,
+                }}
+              />
+            );
+          })}
+        </div>
+        <div className="relative mt-3 flex items-center justify-center gap-2 text-xs text-muted" role="status">
+          {loading && <LoaderCircle size={13} style={{ color }} className="motion-safe:animate-spin" />}
+          {loading ? "Buffering clip..." : playing ? "Playing clip" : progress >= 100 && durationSeconds > 0 ? "Clip complete · replay anytime" : currentTime > 0 ? "Paused" : "Ready to listen"}
+        </div>
       </div>
+      <style>{`
+        @keyframes trackd-audio-wave {
+          0%, 100% { transform: scaleY(.55); }
+          50% { transform: scaleY(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          [style*="trackd-audio-wave"] { animation: none !important; }
+        }
+      `}</style>
 
       {/* PROGRESS BAR */}
 
@@ -388,12 +394,13 @@ export default function AudioPlayer({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(progress)}
-        className="h-1.5 overflow-hidden rounded-full bg-border"
+        className="mt-5 h-2 overflow-hidden rounded-full bg-border"
       >
         <div
-          className="h-full rounded-full"
+          className="h-full origin-left rounded-full"
           style={{
-            width: `${progress}%`,
+            width: "100%",
+            transform: `scaleX(${progress / 100})`,
             backgroundColor: color,
           }}
         />
@@ -417,7 +424,7 @@ export default function AudioPlayer({
 
       {/* PLAYBACK CONTROLS */}
 
-      <div className="mt-5 flex items-center justify-center gap-5">
+      <div className="mt-5 flex items-center justify-center gap-5 sm:gap-7">
 
         {/* REPLAY */}
 
@@ -427,7 +434,7 @@ export default function AudioPlayer({
           onClick={replay}
           aria-label="Replay audio"
           title="Replay"
-          className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex size-11 items-center justify-center rounded-xl border border-border bg-background text-muted transition hover:bg-surface-hover hover:text-foreground motion-safe:active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
         >
           <RotateCcw size={20} />
         </button>
@@ -442,13 +449,13 @@ export default function AudioPlayer({
             playing ? "Pause audio" : "Play audio"
           }
           title={playing ? "Pause" : "Play"}
-          style={{ backgroundColor: color }}
-          className="flex size-14 items-center justify-center rounded-full text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
+          style={{ backgroundColor: color, boxShadow: playing && !loading ? `0 0 24px ${color}45` : undefined }}
+          className="flex size-16 items-center justify-center rounded-full text-background transition hover:brightness-110 motion-safe:hover:scale-105 motion-safe:active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
         >
           {loading ? (
             <LoaderCircle
               size={25}
-              className="animate-spin"
+              className="motion-safe:animate-spin"
             />
           ) : playing ? (
             <Pause
@@ -474,7 +481,7 @@ export default function AudioPlayer({
             muted ? "Unmute audio" : "Mute audio"
           }
           title={muted ? "Unmute" : "Mute"}
-          className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex size-11 items-center justify-center rounded-xl border border-border bg-background text-muted transition hover:bg-surface-hover hover:text-foreground motion-safe:active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
         >
           {muted || volume === 0 ? (
             <VolumeX size={20} />
@@ -487,7 +494,7 @@ export default function AudioPlayer({
 
       {/* VOLUME SLIDER */}
 
-      <div className="mx-auto mt-5 flex max-w-40 items-center gap-3">
+      <div className="mx-auto mt-5 flex max-w-48 items-center gap-3">
 
         <input
           type="range"
