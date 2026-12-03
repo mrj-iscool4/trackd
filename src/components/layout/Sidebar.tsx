@@ -27,7 +27,7 @@ const navigation = [
   },
   {
     name: "Leaderboard",
-    href: "/leaderboard",
+    href: "/leaderboards",
     icon: Trophy,
     enabled: false,
   },
