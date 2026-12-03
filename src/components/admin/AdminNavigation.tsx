@@ -34,6 +34,12 @@ const NAVIGATION = [
   icon: CalendarClock,
   enabled: true,
 },
+{
+  name: "Seasons",
+  href: "/admin/seasons",
+  icon: Trophy,
+  enabled: true,
+},
   {
     name: "Music catalogue",
     href: "/admin/music",

@@ -5,6 +5,8 @@ import {
   AudioLines,
   Trophy,
   UsersRound,
+  CalendarRange,
+  Crown,
   Settings,
   Layers,
 } from "lucide-react";
@@ -29,8 +31,20 @@ const navigation = [
     name: "Leaderboard",
     href: "/leaderboards",
     icon: Trophy,
-    enabled: false,
+    enabled: true,
   },
+  {
+  name: "Seasons",
+  href: "/seasons",
+  icon: CalendarRange,
+  enabled: true,
+},
+{
+  name: "Hall of Fame",
+  href: "/hall-of-fame",
+  icon: Crown,
+  enabled: true,
+},
   {
     name: "Community",
     href: "/community",

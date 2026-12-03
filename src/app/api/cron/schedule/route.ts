@@ -3,52 +3,42 @@ import {
   NextResponse,
 } from "next/server";
 
-import {
-  timingSafeEqual,
-} from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 
-import {
-  runScheduler,
-} from "@/lib/scheduler/engine";
+import { runScheduler } from "@/lib/scheduler/engine";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
 
-function isAuthorised(
-  request: NextRequest
-): boolean {
+// ─────────────────────────────────────
+// AUTHORISATION
+// ─────────────────────────────────────
+
+function isAuthorised(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
+  const authorization = request.headers.get("authorization");
 
-  const header = request.headers.get(
-    "authorization"
-  );
-
-  if (!secret || !header) {
+  if (!secret || !authorization) {
     return false;
   }
 
-  const received = Buffer.from(header);
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const received = Buffer.from(authorization);
 
-  const expected = Buffer.from(
-    `Bearer ${secret}`
-  );
-
-  if (
-    received.length !== expected.length
-  ) {
+  if (expected.length !== received.length) {
     return false;
   }
 
-  return timingSafeEqual(
-    received,
-    expected
-  );
+  return timingSafeEqual(expected, received);
 }
 
-export async function GET(
-  request: NextRequest
-) {
+// ─────────────────────────────────────
+// CRON HANDLER
+// ─────────────────────────────────────
+
+export async function GET(request: NextRequest) {
   const headers = {
-    "Cache-Control": "private, no-store",
+    "Cache-Control": "no-store",
   };
 
   if (!isAuthorised(request)) {
@@ -64,23 +54,78 @@ export async function GET(
     );
   }
 
+  let seasons: unknown = null;
+  let seasonError: string | null = null;
+
+  // ───────────────────────────────────
+  // PROCESS COMPETITIVE SEASONS
+  // ───────────────────────────────────
+
   try {
-    const result = await runScheduler();
+    if (
+      process.env.COMPETITIVE_SEASONS_ENABLED === "true"
+    ) {
+      const supabase = createAdminClient();
+
+      const { data, error } = await supabase.rpc(
+        "process_competitive_seasons"
+      );
+
+      if (error) {
+        throw error;
+      }
+
+      seasons = {
+        enabled: true,
+        result: data,
+      };
+    } else {
+      seasons = {
+        enabled: false,
+        message: "Automatic season processing disabled.",
+      };
+    }
+  } catch (error) {
+    console.error(
+      "[CRON] Season processing failed:",
+      error
+    );
+
+    seasonError =
+      "Unable to process competitive seasons.";
+  }
+
+  // ───────────────────────────────────
+  // PROCESS DAILY CHALLENGES
+  // ───────────────────────────────────
+
+  try {
+    const scheduler = await runScheduler();
+
+    const success =
+      scheduler.success && seasonError === null;
+
+    const status =
+      scheduler.status === "failed" ||
+      seasonError !== null
+        ? 500
+        : 200;
 
     return NextResponse.json(
-      result,
       {
-        status:
-          result.status === "failed"
-            ? 500
-            : 200,
-
+        ...scheduler,
+        success,
+        seasons,
+        seasonError,
+      },
+      {
+        status,
         headers,
       }
     );
   } catch (error) {
     console.error(
-      "Scheduler execution failed:",
+      "[CRON] Scheduler execution failed:",
       error
     );
 
@@ -88,6 +133,8 @@ export async function GET(
       {
         success: false,
         error: "Scheduler execution failed.",
+        seasons,
+        seasonError,
       },
       {
         status: 500,

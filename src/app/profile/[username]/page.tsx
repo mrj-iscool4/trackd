@@ -11,6 +11,7 @@ import ProfileStatistics from "@/components/profile/ProfileStatistics";
 import DifficultyStatistics from "@/components/profile/DifficultyStatistics";
 import ProfileTabs from "@/components/profile/ProfileTabs";
 import TitleCollection from "@/components/profile/TitleCollection";
+import PlayerSeasonHistory from "@/components/seasons/PlayerSeasonHistory";
 
 interface ProfilePageProps {
   params: Promise<{
@@ -62,6 +63,12 @@ async function ProfileContent({
             <ProfileStatistics profile={profile} />
 
             <DifficultyStatistics profile={profile} />
+
+            <Suspense fallback={<SeasonHistorySkeleton />}>
+              <PlayerSeasonHistory
+                username={profile.username}
+              />
+            </Suspense>
           </div>
         }
         statistics={
@@ -71,6 +78,25 @@ async function ProfileContent({
           <TitleCollection profile={profile} />
         }
       />
+    </div>
+  );
+}
+
+function SeasonHistorySkeleton() {
+  return (
+    <div className="animate-pulse space-y-4">
+      <div className="h-5 w-48 rounded bg-surface" />
+
+      <div className="grid grid-cols-3 gap-3">
+        {Array.from({ length: 3 }, (_, index) => (
+          <div
+            key={index}
+            className="h-24 rounded-xl border border-border bg-surface"
+          />
+        ))}
+      </div>
+
+      <div className="h-40 rounded-xl border border-border bg-surface" />
     </div>
   );
 }
