@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,8 +14,13 @@ import type {
 
 export const SEASON_PAGE_SIZE = 25;
 
+// ─────────────────────────────────────────
+// COMPETITIVE SEASONS
+// ─────────────────────────────────────────
+
 export const getSeasons = cache(
   async (): Promise<SeasonOverview> => {
+    await connection();
 
     const supabase = await createClient();
 
@@ -23,7 +29,8 @@ export const getSeasons = cache(
     );
 
     if (error || !data) {
-      console.error("Seasons error:", error);
+      console.error("[SEASONS] Overview error:", error);
+
       throw new Error("Unable to retrieve seasons.");
     }
 
@@ -31,11 +38,16 @@ export const getSeasons = cache(
   }
 );
 
+// ─────────────────────────────────────────
+// SEASON LEADERBOARD
+// ─────────────────────────────────────────
+
 export const getSeasonLeaderboard = cache(
   async (
     seasonId: string,
     page = 1
   ): Promise<SeasonLeaderboardData | null> => {
+    await connection();
 
     const supabase = await createClient();
 
@@ -55,7 +67,11 @@ export const getSeasonLeaderboard = cache(
         return null;
       }
 
-      console.error("Season rankings error:", error);
+      console.error(
+        "[SEASONS] Leaderboard error:",
+        error
+      );
+
       throw new Error("Unable to retrieve rankings.");
     }
 
@@ -63,8 +79,13 @@ export const getSeasonLeaderboard = cache(
   }
 );
 
+// ─────────────────────────────────────────
+// HALL OF FAME
+// ─────────────────────────────────────────
+
 export const getHallOfFame = cache(
   async (): Promise<HallOfFamePlayer[]> => {
+    await connection();
 
     const supabase = await createClient();
 
@@ -73,6 +94,11 @@ export const getHallOfFame = cache(
     );
 
     if (error) {
+      console.error(
+        "[SEASONS] Hall of Fame error:",
+        error
+      );
+
       throw new Error("Unable to retrieve champions.");
     }
 
@@ -80,10 +106,15 @@ export const getHallOfFame = cache(
   }
 );
 
+// ─────────────────────────────────────────
+// PLAYER SEASON HISTORY
+// ─────────────────────────────────────────
+
 export const getPlayerSeasonHistory = cache(
   async (
     username: string
   ): Promise<PlayerSeasonResult[]> => {
+    await connection();
 
     const supabase = await createClient();
 
@@ -95,6 +126,11 @@ export const getPlayerSeasonHistory = cache(
     );
 
     if (error) {
+      console.error(
+        "[SEASONS] Player history error:",
+        error
+      );
+
       throw new Error("Unable to retrieve season history.");
     }
 
