@@ -63,6 +63,45 @@ export async function register(
 
   const supabase = await createClient();
 
+  // ── Platform registration availability ──
+
+  const {
+    data: settings,
+    error: settingsError,
+  } = await supabase.rpc("get_platform_settings");
+
+  if (
+    settingsError ||
+    !settings ||
+    typeof settings.registrationEnabled !== "boolean" ||
+    typeof settings.maintenanceMode !== "boolean"
+  ) {
+    console.error(
+      "[REGISTER] Platform settings unavailable:",
+      settingsError
+    );
+
+    return {
+      error: "Registration is temporarily unavailable.",
+    };
+  }
+
+  if (settings.maintenanceMode) {
+    return {
+      error:
+        "Trackd is currently undergoing maintenance. Please try again later.",
+    };
+  }
+
+  if (!settings.registrationEnabled) {
+    return {
+      error:
+        "New account registration is currently disabled.",
+    };
+  }
+
+  // ── Create authentication account ──
+
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,

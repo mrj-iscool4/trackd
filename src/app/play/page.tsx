@@ -1,17 +1,29 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";
 import { getDailyOverview } from "@/lib/game/server";
 
 import DailyDashboard from "@/components/game/DailyDashboard";
+import AccessNotice from "@/components/staff/AccessNotice";
+
+// ─────────────────────────────────────────
+// METADATA
+// ─────────────────────────────────────────
 
 export const metadata = {
   title: "Daily challenges | Trackd",
   description: "Test your music knowledge across six daily challenges.",
 };
 
+// ─────────────────────────────────────────
+// PAGE CONTENT
+// ─────────────────────────────────────────
+
 async function PlayContent() {
+  await connection();
+
   const user = await getCurrentUser();
 
   if (!user) {
@@ -29,9 +41,21 @@ async function PlayContent() {
   }
 
   return (
-    <DailyDashboard overview={overview} />
+    <>
+      <Suspense fallback={null}>
+        <div className="mx-auto w-full max-w-6xl px-6 empty:hidden">
+          <AccessNotice />
+        </div>
+      </Suspense>
+
+      <DailyDashboard overview={overview} />
+    </>
   );
 }
+
+// ─────────────────────────────────────────
+// LOADING SKELETON
+// ─────────────────────────────────────────
 
 function PlaySkeleton() {
   return (
@@ -58,6 +82,10 @@ function PlaySkeleton() {
     </div>
   );
 }
+
+// ─────────────────────────────────────────
+// PAGE EXPORT
+// ─────────────────────────────────────────
 
 export default function PlayPage() {
   return (

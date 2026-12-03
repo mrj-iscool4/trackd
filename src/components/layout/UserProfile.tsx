@@ -82,6 +82,15 @@ export default function UserProfile({
   const isOwner =
     user.setupCompleted && user.role === "owner";
 
+  const isStaff =
+  user.setupCompleted &&
+  [
+    "owner",
+    "administrator",
+    "developer",
+    "moderator",
+  ].includes(user.role);
+
   const canManageNotifications =
     user.setupCompleted &&
     (
@@ -378,43 +387,38 @@ export default function UserProfile({
 
             </div>
 
-            {/* ── Staff administration ── */}
 
-            {(isOwner || canManageNotifications) && (
-              <div className="space-y-1 border-t border-border p-2">
+{/* ── Staff administration ── */}
 
-                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-                  Staff tools
-                </p>
+{isStaff && (
+  <div className="space-y-1 border-t border-border p-2">
 
-                {/* Owner-only administration */}
+    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-subtle">
+      Staff tools
+    </p>
 
-                {isOwner && (
-                  <Link
-                    href="/admin"
-                    onClick={closeMenu}
-                    className={staffItemClass}
-                  >
-                    <ShieldCheck size={17} />
-                    Administration
-                  </Link>
-                )}
+    <Link
+      href="/staff/manage"
+      onClick={closeMenu}
+      className={staffItemClass}
+    >
+      <ShieldCheck size={17} />
+      Administration
+    </Link>
 
-                {/* Owner and Administrator notifications */}
+    {canManageNotifications && (
+      <Link
+        href="/staff/notifications"
+        onClick={closeMenu}
+        className={staffItemClass}
+      >
+        <Bell size={17} />
+        Notification management
+      </Link>
+    )}
 
-                {canManageNotifications && (
-                  <Link
-                    href="/staff/notifications"
-                    onClick={closeMenu}
-                    className={staffItemClass}
-                  >
-                    <Bell size={17} />
-                    Notification management
-                  </Link>
-                )}
-
-              </div>
-            )}
+  </div>
+)}
 
             {/* ── Sign out ── */}
 

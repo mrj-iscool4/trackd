@@ -6,89 +6,140 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   CalendarDays,
+  CalendarClock,
   Music,
   Users,
   Bell,
   Trophy,
   ClipboardList,
-  CalendarClock,
   Settings,
   ShieldCheck,
+  ShieldAlert,
+  Zap,
+  Medal,
+  BadgeCheck,
+  Activity,
+  ArrowLeft,
 } from "lucide-react";
+
+// ─────────────────────────────────────────
+// NAVIGATION
+// ─────────────────────────────────────────
 
 const NAVIGATION = [
   {
-    name: "Overview",
-    href: "/admin",
-    icon: LayoutDashboard,
-    enabled: true,
+    category: "General",
+    items: [
+      {
+        name: "Overview",
+        href: "/staff/manage",
+        icon: LayoutDashboard,
+      },
+      {
+        name: "System health",
+        href: "/staff/manage/health",
+        icon: Activity,
+      },
+    ],
   },
   {
-    name: "Daily challenges",
-    href: "/admin/challenges",
-    icon: CalendarDays,
-    enabled: true,
+    category: "Community",
+    items: [
+      {
+        name: "Players",
+        href: "/staff/manage/players",
+        icon: Users,
+      },
+      {
+        name: "Moderation",
+        href: "/staff/manage/moderation",
+        icon: ShieldAlert,
+      },
+      {
+        name: "Staff management",
+        href: "/staff/manage/staff",
+        icon: ShieldCheck,
+      },
+      {
+        name: "Verification",
+        href: "/staff/manage/verification",
+        icon: BadgeCheck,
+      },
+      {
+        name: "Notifications",
+        href: "/staff/notifications",
+        icon: Bell,
+      },
+    ],
   },
   {
-  name: "Scheduler",
-  href: "/admin/scheduler",
-  icon: CalendarClock,
-  enabled: true,
-},
-{
-  name: "Seasons",
-  href: "/admin/seasons",
-  icon: Trophy,
-  enabled: true,
-},
-{
-  name: "Notifications",
-  href: "/staff/notifications",
-  icon: Bell,
-  enabled: true,
-},
-  {
-    name: "Music catalogue",
-    href: "/admin/music",
-    icon: Music,
-    enabled: false,
+    category: "Game management",
+    items: [
+      {
+        name: "Daily challenges",
+        href: "/admin/challenges",
+        icon: CalendarDays,
+      },
+      {
+        name: "Scheduler",
+        href: "/admin/scheduler",
+        icon: CalendarClock,
+      },
+      {
+        name: "Seasons",
+        href: "/admin/seasons",
+        icon: Trophy,
+      },
+      {
+        name: "Music catalogue",
+        href: "/staff/manage/music",
+        icon: Music,
+      },
+      {
+        name: "XP management",
+        href: "/staff/manage/xp",
+        icon: Zap,
+      },
+      {
+        name: "Titles",
+        href: "/staff/manage/titles",
+        icon: Medal,
+      },
+    ],
   },
   {
-    name: "Players",
-    href: "/admin/players",
-    icon: Users,
-    enabled: false,
-  },
-  {
-    name: "Achievements",
-    href: "/admin/titles",
-    icon: Trophy,
-    enabled: false,
-  },
-  {
-    name: "Audit logs",
-    href: "/admin/audit",
-    icon: ClipboardList,
-    enabled: false,
-  },
-  {
-    name: "Settings",
-    href: "/admin/settings",
-    icon: Settings,
-    enabled: false,
+    category: "System",
+    items: [
+      {
+        name: "Audit logs",
+        href: "/staff/manage/audit",
+        icon: ClipboardList,
+      },
+      {
+        name: "Website settings",
+        href: "/staff/manage/settings",
+        icon: Settings,
+      },
+    ],
   },
 ];
+
+// ─────────────────────────────────────────
+// COMPONENT
+// ─────────────────────────────────────────
 
 export default function AdminNavigation() {
   const pathname = usePathname();
 
   return (
-    <aside className="min-w-0">
+    <aside className="min-w-0 space-y-6">
 
-      <div className="mb-5 flex items-center gap-2 px-3">
+      {/* ── Header ── */}
+
+      <div className="flex items-center gap-2 px-3">
         <ShieldCheck
-          size={20}
-          className="text-red-400"
+          size={22}
+          className="shrink-0 text-red-400"
         />
 
         <span className="text-sm font-semibold">
@@ -96,59 +147,99 @@ export default function AdminNavigation() {
         </span>
       </div>
 
+      {/* ── Navigation ── */}
+
       <nav
         aria-label="Administration"
-        className="flex gap-1 overflow-x-auto lg:flex-col"
+        className="
+          flex gap-5 overflow-x-auto
+          lg:flex-col lg:gap-6
+          lg:overflow-x-visible
+        "
       >
-        {NAVIGATION.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href;
+        {NAVIGATION.map((group) => (
+          <section
+            key={group.category}
+            className="shrink-0 space-y-2"
+          >
 
-          const content = (
-            <>
-              <Icon size={17} className="shrink-0" />
+            {/* Category heading */}
 
-              <span className="flex-1 whitespace-nowrap">
-                {item.name}
-              </span>
-            </>
-          );
+            <p className="
+              px-3 text-[10px] font-semibold
+              uppercase tracking-wider text-subtle
+            ">
+              {group.category}
+            </p>
 
-          if (!item.enabled) {
-            return (
-              <button
-                key={item.href}
-                type="button"
-                disabled
-                title="Coming soon"
-                className="flex shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-sm text-muted opacity-40"
-              >
-                {content}
-              </button>
-            );
-          }
+            {/* Navigation items */}
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`
-                flex shrink-0 items-center gap-3
-                rounded-lg px-3 py-3 text-sm
-                font-medium transition-colors
-                ${
-                  active
-                    ? "bg-primary-muted text-primary"
-                    : "text-muted hover:bg-surface hover:text-foreground"
-                }
-              `}
-            >
-              {content}
-            </Link>
-          );
-        })}
+            <div className="flex gap-1 lg:flex-col">
+
+              {group.items.map((item) => {
+                const Icon = item.icon;
+
+                const active =
+                  item.href === "/staff/manage"
+                    ? pathname === item.href ||
+                      pathname === "/admin"
+                    : pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`
+                      flex shrink-0 items-center gap-3
+                      rounded-lg px-3 py-2.5 text-sm
+                      font-medium transition-colors
+                      ${
+                        active
+                          ? "bg-primary-muted text-primary"
+                          : "text-muted hover:bg-surface-hover hover:text-foreground"
+                      }
+                    `}
+                  >
+                    <Icon
+                      size={17}
+                      className="shrink-0"
+                    />
+
+                    <span className="flex-1 whitespace-nowrap">
+                      {item.name}
+                    </span>
+
+                  </Link>
+                );
+              })}
+
+            </div>
+
+          </section>
+        ))}
       </nav>
+
+      {/* ── Return to website ── */}
+
+      <div className="border-t border-border pt-4">
+
+        <Link
+          href="/"
+          className="
+            flex items-center gap-3 rounded-lg
+            px-3 py-2.5 text-xs text-muted
+            transition-colors
+            hover:bg-surface-hover hover:text-foreground
+          "
+        >
+          <ArrowLeft size={16} />
+          Return to Trackd
+        </Link>
+
+      </div>
+
     </aside>
   );
 }
