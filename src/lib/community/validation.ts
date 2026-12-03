@@ -227,8 +227,23 @@ export const messagePaginationSchema = z.object({
 export const communityFailureSchema = z.object({
   success: z.literal(false),
   error: z.string(),
+
   retryAfter: z.number().positive().optional(),
   maxLength: z.number().positive().optional(),
+
+  code: z.enum([
+    "automod_blocked",
+    "automod_banned",
+  ]).optional(),
+
+  rule: z.enum([
+    "mention_spam",
+    "mass_mention",
+    "blocked_word",
+    "severe_blocked_word",
+  ]).optional(),
+
+  banned: z.boolean().optional(),
 });
 
 export const messageHistoryResponseSchema =

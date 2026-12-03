@@ -1,6 +1,8 @@
 
 import { Suspense } from "react";
+
 import { connection } from "next/server";
+
 import { redirect } from "next/navigation";
 
 import type { Metadata } from "next";
@@ -22,7 +24,15 @@ import {
   getCommunityMessages,
 } from "@/lib/community/server";
 
-import CommunityClient from "@/components/community/CommunityClient";
+import {
+  getCommunityRestriction,
+} from "@/lib/community/restrictions";
+
+import CommunityClient from
+  "@/components/community/CommunityClient";
+
+import CommunityRestricted from
+  "@/components/community/CommunityRestricted";
 
 import type {
   CommunityAccessReason,
@@ -85,7 +95,7 @@ const ACCESS_MESSAGES: Record<
 };
 
 // =========================================
-// RESTRICTED ACCESS
+// COMMUNITY UNAVAILABLE
 // =========================================
 
 function CommunityUnavailable({
@@ -107,20 +117,33 @@ function CommunityUnavailable({
       justify-center px-6 py-12
     ">
       <div className="
-        w-full max-w-md rounded-xl border
-        border-border bg-surface p-8
-        text-center
+        w-full max-w-md rounded-xl
+        border border-border
+        bg-surface p-8 text-center
       ">
-        <div className="
-          mx-auto flex size-16 items-center
-          justify-center rounded-xl
-          border border-border bg-background
-        ">
+        {/* STATUS ICON */}
+
+        <div className={`
+          mx-auto flex size-16
+          items-center justify-center
+          rounded-xl border
+          ${
+            restricted
+              ? "border-red-500/20 bg-red-500/10"
+              : "border-border bg-background"
+          }
+        `}>
           <Icon
             size={28}
-            className="text-muted"
+            className={
+              restricted
+                ? "text-red-400"
+                : "text-muted"
+            }
           />
         </div>
+
+        {/* TITLE */}
 
         <h1 className="
           mt-5 text-xl font-semibold
@@ -132,6 +155,8 @@ function CommunityUnavailable({
               : "Community unavailable"}
         </h1>
 
+        {/* DESCRIPTION */}
+
         <p className="
           mt-3 text-sm leading-relaxed
           text-muted
@@ -139,20 +164,26 @@ function CommunityUnavailable({
           {ACCESS_MESSAGES[reason]}
         </p>
 
+        {/* RETURN HOME */}
+
         <Link
           href="/"
           className="
             mt-6 inline-flex items-center
             justify-center gap-2 rounded-lg
             border border-border px-4 py-3
-            text-sm text-muted transition
+            text-sm text-muted
+            transition-colors
             hover:bg-surface-hover
             hover:text-foreground
           "
         >
           <ArrowLeft size={16} />
+
           Return home
         </Link>
+
+        {/* SUPPORT */}
 
         {restricted && (
           <Link
@@ -175,7 +206,13 @@ function CommunityUnavailable({
 // =========================================
 
 async function CommunityContent() {
+  // Require request-time rendering.
+
   await connection();
+
+  // =======================================
+  // AUTHENTICATION
+  // =======================================
 
   const user = await getCurrentUser();
 
@@ -183,9 +220,40 @@ async function CommunityContent() {
     redirect("/auth/login");
   }
 
+  // =======================================
+  // COMMUNITY ACCESS
+  // =======================================
+
   const access = await getCommunityAccess();
 
   if (!access.allowed) {
+    // =====================================
+    // COMMUNITY BAN
+    // =====================================
+
+    if (
+      access.reason === "community_banned"
+    ) {
+      const restriction =
+        await getCommunityRestriction();
+
+      if (
+        restriction &&
+        restriction.type === "ban"
+      ) {
+        return (
+          <CommunityRestricted
+            key={restriction.id}
+            restriction={restriction}
+          />
+        );
+      }
+    }
+
+    // =====================================
+    // ACCOUNT ELIGIBILITY
+    // =====================================
+
     if (
       access.reason ===
       "legal_requirements_required"
@@ -193,9 +261,28 @@ async function CommunityContent() {
       redirect("/account/eligibility");
     }
 
+    // =====================================
+    // ACCOUNT SETUP
+    // =====================================
+
     if (access.reason === "setup_required") {
       redirect("/account/setup");
     }
+
+    // =====================================
+    // AUTHENTICATION REQUIRED
+    // =====================================
+
+    if (
+      access.reason ===
+      "authentication_required"
+    ) {
+      redirect("/auth/login");
+    }
+
+    // =====================================
+    // OTHER RESTRICTIONS
+    // =====================================
 
     return (
       <CommunityUnavailable
@@ -204,10 +291,14 @@ async function CommunityContent() {
     );
   }
 
-  const categories =
+  // =======================================
+  // CHANNEL DIRECTORY
+  // =======================================
+
+  const directory =
     await getCommunityChannels();
 
-  if (!categories) {
+  if (!directory) {
     return (
       <CommunityUnavailable
         reason="service_unavailable"
@@ -215,16 +306,39 @@ async function CommunityContent() {
     );
   }
 
+  const categories = directory
+    .map((category) => ({
+      ...category,
+
+      channels: category.channels.filter(
+        (channel) =>
+          channel.permissions.canView
+      ),
+    }))
+    .filter(
+      (category) =>
+        category.channels.length > 0
+    );
+
   const channels = categories.flatMap(
     (category) => category.channels
   );
 
+  // =======================================
+  // DEFAULT CHANNEL
+  // =======================================
+
   const initialChannel =
     channels.find(
-      (channel) => channel.name === "general"
+      (channel) =>
+        channel.name === "general"
     ) ??
     channels[0] ??
     null;
+
+  // =======================================
+  // INITIAL MESSAGE HISTORY
+  // =======================================
 
   const history = initialChannel
     ? await getCommunityMessages(
@@ -240,13 +354,22 @@ async function CommunityContent() {
     );
   }
 
+  // =======================================
+  // COMMUNITY BOOTSTRAP
+  // =======================================
+
   const bootstrap: CommunityBootstrap = {
     viewer: {
       id: user.id,
+
       username: user.username,
+
       displayName: user.displayName,
+
       avatarUrl: user.avatar ?? null,
+
       role: access.role,
+
       verified: user.verified,
     },
 
@@ -269,8 +392,13 @@ async function CommunityContent() {
           },
   };
 
+  // =======================================
+  // COMMUNITY INTERFACE
+  // =======================================
+
   return (
     <CommunityClient
+      key={user.id}
       bootstrap={bootstrap}
     />
   );
@@ -286,10 +414,13 @@ function CommunitySkeleton() {
       flex min-h-[75vh] flex-1
       animate-pulse overflow-hidden
     ">
+      {/* SIDEBAR SKELETON */}
+
       <aside className="
-        hidden w-64 shrink-0 space-y-4
-        border-r border-border
-        bg-surface/40 p-5 md:block
+        hidden w-64 shrink-0
+        space-y-4 border-r
+        border-border bg-surface/40
+        p-5 md:block
       ">
         <div className="
           h-7 w-32 rounded bg-surface
@@ -307,6 +438,8 @@ function CommunitySkeleton() {
           )
         )}
       </aside>
+
+      {/* CHANNEL SKELETON */}
 
       <div className="
         flex flex-1 flex-col

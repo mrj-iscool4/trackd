@@ -5,17 +5,22 @@ import {
   useState,
   useRef,
   useCallback,
+  useEffect,
 } from "react";
 
 import {
   MessagesSquare,
   LoaderCircle,
   CircleAlert,
+  ShieldX,
   X,
   Menu,
 } from "lucide-react";
 
-import { fetchMessages } from "@/app/community/actions";
+import Link from "next/link";
+
+import { fetchMessages } from
+  "@/app/community/actions";
 
 import { useCommunityRealtime } from
   "@/hooks/community/useCommunityRealtime";
@@ -27,15 +32,21 @@ import ChannelSidebar from "./ChannelSidebar";
 import ChannelHeader from "./ChannelHeader";
 import MessageList from "./MessageList";
 import MessageComposer from "./MessageComposer";
+import AutoModNotice from "./AutomodNotice";
 
 import type {
   CommunityBootstrap,
   CommunityChannel,
   CommunityMessage,
+  CommunityFailure,
   MessagePagination,
   ActiveCommunityMessage,
   CommunityViewer,
 } from "@/types/community";
+
+// =========================================
+// TYPES
+// =========================================
 
 interface CommunityClientProps {
   bootstrap: CommunityBootstrap;
@@ -43,7 +54,6 @@ interface CommunityClientProps {
 
 interface ChannelHistory {
   messages: CommunityMessage[];
-
   pagination: MessagePagination;
 }
 
@@ -55,6 +65,104 @@ interface ChannelPanelProps {
   history: ChannelHistory;
 
   onOpenSidebar: () => void;
+
+  onAccessRevoked: (
+    failure: CommunityFailure
+  ) => void;
+}
+
+// =========================================
+// SESSION REVOKED
+// =========================================
+
+function CommunitySessionRevoked({
+  failure,
+}: {
+  failure: CommunityFailure;
+}) {
+  return (
+    <section className="
+      flex min-h-[65vh] w-full flex-1
+      flex-col items-center justify-center
+      bg-background px-6 py-12
+    ">
+      <div className="
+        w-full max-w-lg rounded-2xl
+        border border-border bg-surface p-8
+      ">
+        <div className="
+          mx-auto flex size-16 items-center
+          justify-center rounded-2xl
+          border border-red-500/20
+          bg-red-500/10 text-red-400
+        ">
+          <ShieldX size={30} />
+        </div>
+
+        <h1 className="
+          mt-5 text-center text-xl
+          font-semibold
+        ">
+          Community session ended
+        </h1>
+
+        <p className="
+          mt-3 text-center text-sm
+          leading-relaxed text-muted
+        ">
+          Your community access has been
+          restricted by Trackd AutoMod.
+        </p>
+
+        <div className="
+          mt-6 overflow-hidden rounded-xl
+          border border-red-500/20
+        ">
+          <AutoModNotice
+            failure={failure}
+            onDismiss={() => {}}
+          />
+        </div>
+
+        <p className="
+          mt-5 text-center text-xs
+          leading-relaxed text-muted
+        ">
+          This restriction does not itself
+          affect gameplay access.
+        </p>
+
+        <div className="
+          mt-6 grid gap-3 sm:grid-cols-2
+        ">
+          <Link
+            href="/"
+            className="
+              rounded-lg border border-border
+              px-4 py-3 text-center text-sm
+              transition-colors
+              hover:bg-surface-hover
+            "
+          >
+            Return home
+          </Link>
+
+          <Link
+            href="/contact"
+            className="
+              rounded-lg bg-primary
+              px-4 py-3 text-center
+              text-sm font-semibold
+              text-background transition-colors
+              hover:bg-primary-hover
+            "
+          >
+            Contact support
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // =========================================
@@ -66,11 +174,16 @@ function ChannelPanel({
   viewer,
   history,
   onOpenSidebar,
+  onAccessRevoked,
 }: ChannelPanelProps) {
   const [replyingTo, setReplyingTo] =
     useState<ActiveCommunityMessage | null>(
       null
     );
+
+  // =======================================
+  // MESSAGE MANAGEMENT
+  // =======================================
 
   const chat = useCommunityMessages({
     channelId: channel.id,
@@ -80,19 +193,43 @@ function ChannelPanel({
     initialPagination: history.pagination,
   });
 
+  // =======================================
+  // REALTIME
+  // =======================================
+
   const handleRealtimeChange =
     useCallback(() => {
       void chat.refresh();
     }, [chat.refresh]);
 
-  const connection =
-    useCommunityRealtime({
-      channelId: channel.id,
+  const connection = useCommunityRealtime({
+    channelId: channel.id,
 
-      enabled: true,
+    enabled: !chat.accessRevoked,
 
-      onChange: handleRealtimeChange,
-    });
+    onChange: handleRealtimeChange,
+  });
+
+  // =======================================
+  // ACCESS REVOCATION
+  // =======================================
+
+  useEffect(() => {
+    if (
+      chat.accessRevoked &&
+      chat.moderation
+    ) {
+      onAccessRevoked(chat.moderation);
+    }
+  }, [
+    chat.accessRevoked,
+    chat.moderation,
+    onAccessRevoked,
+  ]);
+
+  // =======================================
+  // SEND MESSAGE
+  // =======================================
 
   const handleSend = useCallback(
     (
@@ -101,9 +238,7 @@ function ChannelPanel({
     ) => {
       return chat.send(
         content,
-
         replyToId,
-
         channel.slowModeSeconds
       );
     },
@@ -113,11 +248,32 @@ function ChannelPanel({
     ]
   );
 
+  // =======================================
+  // REVOKED ACCESS
+  // =======================================
+
+  if (
+    chat.accessRevoked &&
+    chat.moderation
+  ) {
+    return (
+      <CommunitySessionRevoked
+        failure={chat.moderation}
+      />
+    );
+  }
+
+  // =======================================
+  // RENDER CHANNEL
+  // =======================================
+
   return (
-    <main className="
+    <div className="
       flex min-w-0 flex-1 flex-col
       overflow-hidden bg-surface/30
     ">
+      {/* CHANNEL HEADER */}
+
       <ChannelHeader
         channel={channel}
 
@@ -130,13 +286,27 @@ function ChannelPanel({
         onRefresh={chat.refresh}
       />
 
+      {/* AUTOMOD WARNING */}
+
+      {chat.moderation && (
+        <AutoModNotice
+          failure={chat.moderation}
+          onDismiss={chat.clearModeration}
+        />
+      )}
+
+      {/* STANDARD ERROR */}
+
       {chat.error && (
-        <div className="
-          flex shrink-0 items-center
-          gap-2 border-b
-          border-red-500/20
-          bg-red-500/5 px-4 py-2.5
-        ">
+        <div
+          role="alert"
+          className="
+            flex shrink-0 items-center
+            gap-2 border-b
+            border-red-500/20
+            bg-red-500/5 px-4 py-2.5
+          "
+        >
           <CircleAlert
             size={16}
             className="
@@ -157,12 +327,15 @@ function ChannelPanel({
             onClick={chat.clearError}
             className="
               rounded p-1 text-red-400
+              hover:bg-red-500/10
             "
           >
             <X size={14} />
           </button>
         </div>
       )}
+
+      {/* MESSAGE HISTORY */}
 
       <MessageList
         channel={channel}
@@ -171,22 +344,27 @@ function ChannelPanel({
 
         messages={chat.messages}
 
-        onReactionUpdate={chat.updateMessage}
-        onReactionError={chat.setError}
-
         pending={chat.pending}
 
         hasMore={
           chat.pagination.hasMore
         }
 
-        loadingOlder={chat.loadingOlder}
+        loadingOlder={
+          chat.loadingOlder
+        }
 
-        onLoadOlder={chat.loadOlder}
+        onLoadOlder={
+          chat.loadOlder
+        }
 
-        onReply={setReplyingTo}
+        onReply={
+          setReplyingTo
+        }
 
-        onEdit={chat.edit}
+        onEdit={
+          chat.edit
+        }
 
         onDelete={(id) => {
           if (replyingTo?.id === id) {
@@ -196,15 +374,27 @@ function ChannelPanel({
           void chat.remove(id);
         }}
 
-        onRetry={(id) =>
+        onRetry={(id) => {
           chat.retry(
             id,
             channel.slowModeSeconds
-          )
+          );
+        }}
+
+        onDiscard={
+          chat.discard
         }
 
-        onDiscard={chat.discard}
+        onReactionUpdate={
+          chat.updateMessage
+        }
+
+        onReactionError={
+          chat.setError
+        }
       />
+
+      {/* MESSAGE COMPOSER */}
 
       <MessageComposer
         channel={channel}
@@ -223,7 +413,7 @@ function ChannelPanel({
 
         onSend={handleSend}
       />
-    </main>
+    </div>
   );
 }
 
@@ -234,13 +424,16 @@ function ChannelPanel({
 export default function CommunityClient({
   bootstrap,
 }: CommunityClientProps) {
+  // =======================================
+  // STATE
+  // =======================================
+
   const [channelId, setChannelId] =
     useState(bootstrap.initialChannelId);
 
   const [history, setHistory] =
     useState<ChannelHistory>({
       messages: bootstrap.initialMessages,
-
       pagination: bootstrap.pagination,
     });
 
@@ -253,27 +446,90 @@ export default function CommunityClient({
   const [error, setError] =
     useState<string | null>(null);
 
+  const [restriction, setRestriction] =
+    useState<CommunityFailure | null>(null);
+
+  // =======================================
+  // REFS
+  // =======================================
+
   const requestVersion = useRef(0);
 
-  const channels =
-    bootstrap.categories.flatMap(
-      (category) => category.channels
-    );
+  const restrictedRef = useRef(false);
+
+  // =======================================
+  // CHANNEL DIRECTORY
+  // =======================================
+
+  const channels = bootstrap.categories.flatMap(
+    (category) => category.channels
+  );
 
   const channel = channels.find(
     (item) => item.id === channelId
   );
 
+  // =======================================
+  // COMMUNITY ACCESS REVOKED
+  // =======================================
+
+  const handleAccessRevoked = useCallback(
+    (failure: CommunityFailure) => {
+      restrictedRef.current = true;
+
+      requestVersion.current++;
+
+      setRestriction(failure);
+
+      setMobileOpen(false);
+
+      setLoading(false);
+
+      setChannelId(null);
+
+      setHistory({
+        messages: [],
+        pagination: {
+          hasMore: false,
+          nextCursor: null,
+        },
+      });
+
+      setError(null);
+    },
+    []
+  );
+
+  // =======================================
+  // CHANNEL SELECTION
+  // =======================================
+
   async function selectChannel(
     id: string,
     force = false
   ) {
+    if (restrictedRef.current) {
+      return;
+    }
+
+    const selectedChannel = channels.find(
+      (item) => item.id === id
+    );
+
+    if (
+      !selectedChannel ||
+      !selectedChannel.permissions.canView
+    ) {
+      return;
+    }
+
     if (
       !force &&
       id === channelId &&
       !error
     ) {
       setMobileOpen(false);
+
       return;
     }
 
@@ -281,8 +537,11 @@ export default function CommunityClient({
       ++requestVersion.current;
 
     setChannelId(id);
+
     setMobileOpen(false);
+
     setError(null);
+
     setLoading(true);
 
     try {
@@ -292,21 +551,33 @@ export default function CommunityClient({
       });
 
       if (
+        restrictedRef.current ||
         version !== requestVersion.current
-      ) return;
+      ) {
+        return;
+      }
 
       if (!result.success) {
+        if (
+          result.code === "automod_banned"
+        ) {
+          handleAccessRevoked(result);
+
+          return;
+        }
+
         setError(result.error);
+
         return;
       }
 
       setHistory({
         messages: result.messages,
-
         pagination: result.pagination,
       });
     } catch {
       if (
+        !restrictedRef.current &&
         version === requestVersion.current
       ) {
         setError(
@@ -315,12 +586,29 @@ export default function CommunityClient({
       }
     } finally {
       if (
+        !restrictedRef.current &&
         version === requestVersion.current
       ) {
         setLoading(false);
       }
     }
   }
+
+  // =======================================
+  // RESTRICTED SESSION
+  // =======================================
+
+  if (restriction) {
+    return (
+      <CommunitySessionRevoked
+        failure={restriction}
+      />
+    );
+  }
+
+  // =======================================
+  // RENDER COMMUNITY
+  // =======================================
 
   return (
     <section className="
@@ -329,6 +617,8 @@ export default function CommunityClient({
       min-h-[480px] w-full
       overflow-hidden bg-background
     ">
+      {/* CHANNEL SIDEBAR */}
+
       <ChannelSidebar
         categories={bootstrap.categories}
 
@@ -344,6 +634,8 @@ export default function CommunityClient({
           setMobileOpen(false)
         }
       />
+
+      {/* LOADING CHANNEL */}
 
       {loading ? (
         <div className="
@@ -364,6 +656,9 @@ export default function CommunityClient({
           </p>
         </div>
       ) : error ? (
+
+        /* CHANNEL ERROR */
+
         <div className="
           flex flex-1 flex-col
           items-center justify-center
@@ -406,7 +701,7 @@ export default function CommunityClient({
               <button
                 type="button"
                 onClick={() =>
-                  selectChannel(
+                  void selectChannel(
                     channelId,
                     true
                   )
@@ -423,6 +718,9 @@ export default function CommunityClient({
           </div>
         </div>
       ) : channel ? (
+
+        /* ACTIVE CHANNEL */
+
         <ChannelPanel
           key={channel.id}
 
@@ -432,14 +730,22 @@ export default function CommunityClient({
 
           history={history}
 
+          onAccessRevoked={
+            handleAccessRevoked
+          }
+
           onOpenSidebar={() =>
             setMobileOpen(true)
           }
         />
       ) : (
+
+        /* NO AVAILABLE CHANNELS */
+
         <div className="
           flex flex-1 flex-col
           items-center justify-center
+          px-5 text-center
         ">
           <button
             type="button"

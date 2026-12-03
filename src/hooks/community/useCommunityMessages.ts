@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 
+import { useRouter } from "next/navigation";
+
 import {
   fetchMessages,
   sendMessage,
@@ -17,26 +19,30 @@ import {
 
 import type {
   CommunityMessage,
+  CommunityFailure,
   MessagePagination,
   PendingCommunityMessage,
 } from "@/types/community";
 
+// =========================================
+// TYPES
+// =========================================
+
 interface MessageOptions {
   channelId: string;
-
   initialMessages: CommunityMessage[];
-
   initialPagination: MessagePagination;
 }
+
+// =========================================
+// MESSAGE UTILITIES
+// =========================================
 
 function mergeMessages(
   existing: CommunityMessage[],
   incoming: CommunityMessage[]
 ): CommunityMessage[] {
-  const map = new Map<
-    string,
-    CommunityMessage
-  >();
+  const map = new Map<string, CommunityMessage>();
 
   for (const message of existing) {
     map.set(message.id, message);
@@ -51,18 +57,25 @@ function mergeMessages(
       new Date(a.createdAt).getTime() -
       new Date(b.createdAt).getTime();
 
-    return (
-      difference ||
-      a.id.localeCompare(b.id)
-    );
+    return difference || a.id.localeCompare(b.id);
   });
 }
+
+// =========================================
+// COMMUNITY MESSAGE HOOK
+// =========================================
 
 export function useCommunityMessages({
   channelId,
   initialMessages,
   initialPagination,
 }: MessageOptions) {
+  const router = useRouter();
+
+  // =======================================
+  // STATE
+  // =======================================
+
   const [messages, setMessages] =
     useState(initialMessages);
 
@@ -74,6 +87,12 @@ export function useCommunityMessages({
 
   const [error, setError] =
     useState<string | null>(null);
+
+  const [moderation, setModeration] =
+    useState<CommunityFailure | null>(null);
+
+  const [accessRevoked, setAccessRevoked] =
+    useState(false);
 
   const [loadingOlder, setLoadingOlder] =
     useState(false);
@@ -87,6 +106,10 @@ export function useCommunityMessages({
   const [slowModeUntil, setSlowModeUntil] =
     useState(0);
 
+  // =======================================
+  // REFS
+  // =======================================
+
   const mounted = useRef(false);
 
   const refreshLock = useRef(false);
@@ -95,7 +118,15 @@ export function useCommunityMessages({
 
   const sendLock = useRef(false);
 
+  const mutationLock = useRef(false);
+
   const mutationVersion = useRef(0);
+
+  const accessRevokedRef = useRef(false);
+
+  // =======================================
+  // COMPONENT LIFECYCLE
+  // =======================================
 
   useEffect(() => {
     mounted.current = true;
@@ -106,14 +137,97 @@ export function useCommunityMessages({
   }, []);
 
   // =======================================
+  // REVOKE COMMUNITY ACCESS
+  // =======================================
+
+  const revokeAccess = useCallback(
+    (failure: CommunityFailure) => {
+      if (
+        !mounted.current ||
+        accessRevokedRef.current
+      ) {
+        return;
+      }
+
+      accessRevokedRef.current = true;
+
+      mutationVersion.current++;
+
+      setAccessRevoked(true);
+
+      setModeration(failure);
+
+      setMessages([]);
+
+      setPending([]);
+
+      setError(null);
+
+      setSending(false);
+
+      setRefreshing(false);
+
+      setLoadingOlder(false);
+
+      setPagination({
+        hasMore: false,
+        nextCursor: null,
+      });
+
+      router.refresh();
+    },
+    [router]
+  );
+
+  // =======================================
+  // AUTOMOD RESPONSE HANDLER
+  // =======================================
+
+  const handleModerationFailure = useCallback(
+    (failure: CommunityFailure): boolean => {
+      if (
+        failure.code !== "automod_blocked" &&
+        failure.code !== "automod_banned"
+      ) {
+        return false;
+      }
+
+      if (
+        !mounted.current ||
+        accessRevokedRef.current
+      ) {
+        return true;
+      }
+
+      if (failure.code === "automod_banned") {
+        revokeAccess(failure);
+
+        return true;
+      }
+
+      setModeration(failure);
+
+      setError(null);
+
+      return true;
+    },
+    [revokeAccess]
+  );
+
+  // =======================================
   // REFRESH LATEST MESSAGES
   // =======================================
 
   const refresh = useCallback(async () => {
     if (
+      !mounted.current ||
+      accessRevokedRef.current ||
       refreshLock.current ||
-      sendLock.current
-    ) return;
+      paginationLock.current ||
+      mutationLock.current
+    ) {
+      return;
+    }
 
     refreshLock.current = true;
 
@@ -127,44 +241,53 @@ export function useCommunityMessages({
         limit: 50,
       });
 
-      if (!mounted.current) return;
-
       if (
+        !mounted.current ||
+        accessRevokedRef.current ||
         version !== mutationVersion.current
-      ) return;
+      ) {
+        return;
+      }
 
       if (!result.success) {
+        if (handleModerationFailure(result)) {
+          return;
+        }
+
         setError(result.error);
 
-        if (
-          result.error ===
-            "Channel unavailable" ||
-          result.error ===
-            "Authentication required"
-        ) {
-          setMessages([]);
-          setPending([]);
+        // Clear potentially inaccessible history.
+        // The server-rendered page will recheck access.
 
-          setPagination({
-            hasMore: false,
-            nextCursor: null,
-          });
-        }
+        setMessages([]);
+
+        setPending([]);
+
+        setPagination({
+          hasMore: false,
+          nextCursor: null,
+        });
+
+        router.refresh();
 
         return;
       }
 
-      // Replace the recent message window
-      // rather than retaining stale entries.
+      // Replace the latest authoritative window.
+      // Older-history reconciliation will be
+      // improved in the optimisation phase.
 
       setMessages(result.messages);
+
       setPagination(result.pagination);
+
       setError(null);
     } catch {
-      if (mounted.current) {
-        setError(
-          "Unable to refresh messages."
-        );
+      if (
+        mounted.current &&
+        !accessRevokedRef.current
+      ) {
+        setError("Unable to refresh messages.");
       }
     } finally {
       refreshLock.current = false;
@@ -173,7 +296,11 @@ export function useCommunityMessages({
         setRefreshing(false);
       }
     }
-  }, [channelId]);
+  }, [
+    channelId,
+    handleModerationFailure,
+    router,
+  ]);
 
   // =======================================
   // LOAD OLDER MESSAGES
@@ -181,10 +308,13 @@ export function useCommunityMessages({
 
   const loadOlder = useCallback(async () => {
     if (
+      !mounted.current ||
+      accessRevokedRef.current ||
       !pagination.hasMore ||
       !pagination.nextCursor ||
       paginationLock.current ||
-      refreshLock.current
+      refreshLock.current ||
+      mutationLock.current
     ) {
       return;
     }
@@ -198,21 +328,23 @@ export function useCommunityMessages({
     try {
       const result = await fetchMessages({
         channelId,
-
         limit: 50,
-
-        beforeId:
-          pagination.nextCursor,
+        beforeId: pagination.nextCursor,
       });
 
-      if (!mounted.current) return;
-
       if (
+        !mounted.current ||
+        accessRevokedRef.current ||
         version !== mutationVersion.current
-      ) return;
+      ) {
+        return;
+      }
 
       if (!result.success) {
-        setError(result.error);
+        if (!handleModerationFailure(result)) {
+          setError(result.error);
+        }
+
         return;
       }
 
@@ -227,10 +359,11 @@ export function useCommunityMessages({
 
       setError(null);
     } catch {
-      if (mounted.current) {
-        setError(
-          "Unable to load older messages."
-        );
+      if (
+        mounted.current &&
+        !accessRevokedRef.current
+      ) {
+        setError("Unable to load older messages.");
       }
     } finally {
       paginationLock.current = false;
@@ -242,6 +375,7 @@ export function useCommunityMessages({
   }, [
     channelId,
     pagination,
+    handleModerationFailure,
   ]);
 
   // =======================================
@@ -254,15 +388,26 @@ export function useCommunityMessages({
       slowModeSeconds: number
     ): Promise<boolean> => {
       if (
+        !mounted.current ||
+        accessRevokedRef.current ||
         sendLock.current ||
+        mutationLock.current ||
         message.channelId !== channelId
-      ) return false;
+      ) {
+        return false;
+      }
 
       sendLock.current = true;
+
+      mutationLock.current = true;
+
       mutationVersion.current++;
 
       setSending(true);
+
       setError(null);
+
+      setModeration(null);
 
       setPending((current) => [
         ...current.filter(
@@ -279,20 +424,39 @@ export function useCommunityMessages({
       try {
         const result = await sendMessage({
           channelId: message.channelId,
-
           content: message.content,
-
           clientMessageId:
             message.clientMessageId,
-
           replyToId: message.replyToId,
         });
 
-        if (!mounted.current) {
+        if (
+          !mounted.current ||
+          accessRevokedRef.current
+        ) {
           return false;
         }
 
+        // ===============================
+        // FAILED MESSAGE
+        // ===============================
+
         if (!result.success) {
+          // AutoMod rejected messages cannot
+          // be retried through the interface.
+
+          if (handleModerationFailure(result)) {
+            setPending((current) =>
+              current.filter(
+                (item) =>
+                  item.clientMessageId !==
+                  message.clientMessageId
+              )
+            );
+
+            return false;
+          }
+
           setPending((current) =>
             current.map((item) =>
               item.clientMessageId ===
@@ -316,6 +480,10 @@ export function useCommunityMessages({
 
           return false;
         }
+
+        // ===============================
+        // SUCCESSFUL MESSAGE
+        // ===============================
 
         mutationVersion.current++;
 
@@ -343,7 +511,10 @@ export function useCommunityMessages({
 
         return true;
       } catch {
-        if (mounted.current) {
+        if (
+          mounted.current &&
+          !accessRevokedRef.current
+        ) {
           setPending((current) =>
             current.map((item) =>
               item.clientMessageId ===
@@ -365,12 +536,17 @@ export function useCommunityMessages({
       } finally {
         sendLock.current = false;
 
+        mutationLock.current = false;
+
         if (mounted.current) {
           setSending(false);
         }
       }
     },
-    [channelId]
+    [
+      channelId,
+      handleModerationFailure,
+    ]
   );
 
   // =======================================
@@ -382,12 +558,14 @@ export function useCommunityMessages({
       content: string,
       replyToId: string | null,
       slowModeSeconds: number
-    ) => {
+    ): Promise<boolean> => {
       const trimmed = content.trim();
 
       if (
         !trimmed ||
+        accessRevokedRef.current ||
         sendLock.current ||
+        mutationLock.current ||
         Date.now() < slowModeUntil
       ) {
         return false;
@@ -409,7 +587,6 @@ export function useCommunityMessages({
 
           status: "sending",
         },
-
         slowModeSeconds
       );
     },
@@ -429,6 +606,14 @@ export function useCommunityMessages({
       clientMessageId: string,
       slowModeSeconds: number
     ) => {
+      if (
+        accessRevokedRef.current ||
+        mutationLock.current ||
+        Date.now() < slowModeUntil
+      ) {
+        return;
+      }
+
       const message = pending.find(
         (item) =>
           item.clientMessageId ===
@@ -437,8 +622,7 @@ export function useCommunityMessages({
 
       if (
         !message ||
-        message.status !== "failed" ||
-        Date.now() < slowModeUntil
+        message.status !== "failed"
       ) {
         return;
       }
@@ -454,6 +638,10 @@ export function useCommunityMessages({
       slowModeUntil,
     ]
   );
+
+  // =======================================
+  // DISCARD FAILED MESSAGE
+  // =======================================
 
   const discard = useCallback(
     (clientMessageId: string) => {
@@ -477,18 +665,41 @@ export function useCommunityMessages({
       messageId: string,
       content: string
     ): Promise<boolean> => {
-      try {
-        mutationVersion.current++;
+      if (
+        !mounted.current ||
+        accessRevokedRef.current ||
+        mutationLock.current ||
+        !content.trim()
+      ) {
+        return false;
+      }
 
+      mutationLock.current = true;
+
+      mutationVersion.current++;
+
+      setError(null);
+
+      setModeration(null);
+
+      try {
         const result = await editMessage({
           messageId,
           content,
         });
 
-        if (!mounted.current) return false;
+        if (
+          !mounted.current ||
+          accessRevokedRef.current
+        ) {
+          return false;
+        }
 
         if (!result.success) {
-          setError(result.error);
+          if (!handleModerationFailure(result)) {
+            setError(result.error);
+          }
+
           return false;
         }
 
@@ -505,16 +716,21 @@ export function useCommunityMessages({
 
         return true;
       } catch {
-        if (mounted.current) {
+        if (
+          mounted.current &&
+          !accessRevokedRef.current
+        ) {
           setError(
             "Unable to edit your message."
           );
         }
 
         return false;
+      } finally {
+        mutationLock.current = false;
       }
     },
-    []
+    [handleModerationFailure]
   );
 
   // =======================================
@@ -523,16 +739,34 @@ export function useCommunityMessages({
 
   const remove = useCallback(
     async (messageId: string) => {
-      try {
-        mutationVersion.current++;
+      if (
+        !mounted.current ||
+        accessRevokedRef.current ||
+        mutationLock.current
+      ) {
+        return;
+      }
 
+      mutationLock.current = true;
+
+      mutationVersion.current++;
+
+      try {
         const result =
           await deleteMessage(messageId);
 
-        if (!mounted.current) return;
+        if (
+          !mounted.current ||
+          accessRevokedRef.current
+        ) {
+          return;
+        }
 
         if (!result.success) {
-          setError(result.error);
+          if (!handleModerationFailure(result)) {
+            setError(result.error);
+          }
+
           return;
         }
 
@@ -573,47 +807,84 @@ export function useCommunityMessages({
 
         setError(null);
       } catch {
-        if (mounted.current) {
+        if (
+          mounted.current &&
+          !accessRevokedRef.current
+        ) {
           setError(
             "Unable to delete your message."
           );
         }
+      } finally {
+        mutationLock.current = false;
       }
     },
-    []
+    [handleModerationFailure]
   );
 
+  // =======================================
+  // REACTION UPDATES
+  // =======================================
+
   const updateMessage = useCallback(
-  (message: CommunityMessage) => {
-    if (message.channelId !== channelId) {
-      return;
+    (message: CommunityMessage) => {
+      if (
+        !mounted.current ||
+        accessRevokedRef.current ||
+        message.channelId !== channelId
+      ) {
+        return;
+      }
+
+      mutationVersion.current++;
+
+      setMessages((current) =>
+        current.map((existing) => {
+          if (existing.id !== message.id) {
+            return existing;
+          }
+
+          // Never restore a deleted message
+          // from a stale reaction response.
+
+          if (
+            existing.deleted &&
+            !message.deleted
+          ) {
+            return existing;
+          }
+
+          if (message.deleted) {
+            return message;
+          }
+
+          return {
+            ...existing,
+            reactions: message.reactions,
+          };
+        })
+      );
+    },
+    [channelId]
+  );
+
+  // =======================================
+  // CLEAR ERRORS
+  // =======================================
+
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  const clearModeration = useCallback(() => {
+    if (!accessRevokedRef.current) {
+      setModeration(null);
     }
+  }, []);
 
-    mutationVersion.current++;
-
-    setMessages((current) =>
-      current.map((existing) => {
-        if (existing.id !== message.id) {
-          return existing;
-        }
-
-        if (existing.deleted && !message.deleted) {
-          return existing;
-        }
-
-        if (message.deleted) {
-          return message;
-        }
-
-        return {
-          ...existing,
-          reactions: message.reactions,
-        };
-      })
-    );
-  },
-  [channelId]
-);
+  // =======================================
+  // RETURN
+  // =======================================
 
   return {
     messages,
@@ -623,6 +894,10 @@ export function useCommunityMessages({
     pending,
 
     error,
+
+    moderation,
+
+    accessRevoked,
 
     sending,
 
@@ -636,9 +911,6 @@ export function useCommunityMessages({
 
     loadOlder,
 
-    updateMessage,
-setError,
-
     send,
 
     retry,
@@ -649,6 +921,12 @@ setError,
 
     remove,
 
-    clearError: () => setError(null),
+    updateMessage,
+
+    setError,
+
+    clearError,
+
+    clearModeration,
   };
 }
