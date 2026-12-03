@@ -8,6 +8,8 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+
 import {
   Search,
   X,
@@ -15,6 +17,7 @@ import {
   Music2,
   Check,
   Plus,
+  CornerDownLeft,
   CircleAlert,
 } from "lucide-react";
 
@@ -44,6 +47,7 @@ export default function SongSearch({
   excludedIds = EMPTY_IDS,
   placeholder = "Search for a song or artist...",
 }: SongSearchProps) {
+  const reducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MusicTrack[]>([]);
   const [resultQuery, setResultQuery] = useState("");
@@ -60,14 +64,15 @@ export default function SongSearch({
   const inputId = useId();
 
   const debouncedQuery = useDebounce(query, 350);
+  const normalizedQuery = query.trim();
 
   const visibleResults = results.filter(
     (track) => !excludedIds.includes(track.id)
   );
 
   const waitingForSearch =
-    query.trim().length >= 2 &&
-    query.trim() !== resultQuery;
+    normalizedQuery.length >= 2 &&
+    normalizedQuery !== resultQuery;
 
   const showLoading =
     loading || waitingForSearch;
@@ -87,6 +92,7 @@ export default function SongSearch({
 
     if (
       search.length < 2 ||
+      search !== normalizedQuery ||
       selected ||
       disabled ||
       !open
@@ -119,7 +125,9 @@ export default function SongSearch({
           throw new Error(
             response.status === 401
               ? "Sign in to search for music."
-              : "Music search is temporarily unavailable."
+              : response.status === 429
+                ? "Too many searches. Please try again shortly."
+                : "Music search is temporarily unavailable."
           );
         }
 
@@ -128,7 +136,7 @@ export default function SongSearch({
 
         if (controller.signal.aborted) return;
 
-        setResults(data.tracks ?? []);
+        setResults(Array.isArray(data.tracks) ? data.tracks : []);
         setResultQuery(search);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -151,7 +159,14 @@ export default function SongSearch({
     void searchTracks();
 
     return () => controller.abort();
-  }, [debouncedQuery, selected, disabled, open]);
+  }, [debouncedQuery, normalizedQuery, selected, disabled, open]);
+
+  useEffect(() => {
+    if (!showDropdown || showLoading || activeIndex < 0) return;
+
+    document.getElementById(`${listboxId}-${activeIndex}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, listboxId, showDropdown, showLoading]);
 
   // ─────────────────────────────────────────
   // OUTSIDE CLICK
@@ -187,7 +202,7 @@ export default function SongSearch({
   // ─────────────────────────────────────────
 
   function selectTrack(track: MusicTrack) {
-    if (disabled) return;
+    if (disabled || showLoading || !showDropdown || excludedIds.includes(track.id)) return;
 
     onSelect(track);
 
@@ -201,6 +216,7 @@ export default function SongSearch({
   }
 
   function clearSelection() {
+    if (disabled) return;
     onSelect(null);
 
     setQuery("");
@@ -223,8 +239,22 @@ export default function SongSearch({
   function handleKeyDown(
     event: KeyboardEvent<HTMLInputElement>
   ) {
+    if (event.nativeEvent.isComposing) return;
+
     if (event.key === "Escape") {
+      event.preventDefault();
       setOpen(false);
+      return;
+    }
+
+    if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+
+    if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp") && normalizedQuery.length >= 2) {
+      event.preventDefault();
+      setOpen(true);
       return;
     }
 
@@ -276,7 +306,12 @@ export default function SongSearch({
 
   if (selected) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary-muted p-3">
+      <motion.div
+        initial={reducedMotion ? false : { opacity: 0, y: 5, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: reducedMotion ? 0 : 0.2 }}
+        className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary-muted p-3"
+      >
         <TrackArtwork
           src={selected.artwork}
           title={selected.album}
@@ -293,11 +328,14 @@ export default function SongSearch({
           </p>
         </div>
 
-        <Check
-          size={18}
+        <motion.span
+          initial={reducedMotion ? false : { scale: 0.6 }}
+          animate={{ scale: 1 }}
+          transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 400, damping: 18 }}
           className="shrink-0 text-primary"
-          aria-hidden="true"
-        />
+        >
+          <Check size={18} aria-hidden="true" />
+        </motion.span>
 
         <button
           type="button"
@@ -308,7 +346,7 @@ export default function SongSearch({
         >
           <X size={17} />
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -349,7 +387,8 @@ export default function SongSearch({
           placeholder={placeholder}
           aria-expanded={showDropdown}
           aria-controls={
-            showDropdown ? listboxId : undefined
+            showDropdown && !showLoading && !error && visibleResults.length > 0
+              ? listboxId : undefined
           }
           aria-autocomplete="list"
           aria-activedescendant={
@@ -364,6 +403,12 @@ export default function SongSearch({
           onKeyDown={handleKeyDown}
           onChange={(event) => {
             setQuery(event.target.value);
+            if (event.target.value.trim() !== normalizedQuery) {
+              setResults([]);
+              setResultQuery("");
+              setLoading(false);
+              setError("");
+            }
             setActiveIndex(-1);
             setOpen(true);
           }}
@@ -382,7 +427,7 @@ export default function SongSearch({
         {showLoading && showDropdown ? (
           <LoaderCircle
             size={18}
-            className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-muted"
+            className="absolute right-4 top-1/2 -translate-y-1/2 motion-safe:animate-spin text-muted"
           />
         ) : query && (
           <button
@@ -399,8 +444,14 @@ export default function SongSearch({
 
       {/* Search dropdown */}
 
+      <AnimatePresence initial={false}>
       {showDropdown && (
-        <div
+        <motion.div
+          key="search-dropdown"
+          initial={reducedMotion ? false : { opacity: 0, y: -5, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reducedMotion ? { opacity: 0, pointerEvents: "none" } : { opacity: 0, y: -4, pointerEvents: "none" }}
+          transition={{ duration: reducedMotion ? 0 : 0.16, ease: "easeOut" }}
           className="
             absolute inset-x-0 top-full z-50 mt-2
             overflow-hidden rounded-xl
@@ -409,15 +460,22 @@ export default function SongSearch({
           "
         >
           {showLoading ? (
-            <div
-              role="status"
-              className="flex items-center justify-center gap-3 px-4 py-8 text-sm text-muted"
-            >
-              <LoaderCircle
-                size={18}
-                className="animate-spin"
-              />
-              Searching music...
+            <div role="status" className="p-3">
+              <p className="flex items-center gap-2 px-1 pb-3 text-xs text-muted">
+                <LoaderCircle size={14} className="motion-safe:animate-spin" />
+                Searching music...
+              </p>
+              <div aria-hidden="true" className="space-y-2">
+                {Array.from({ length: 3 }, (_, index) => (
+                  <div key={index} className="flex items-center gap-3 rounded-lg p-2 motion-safe:animate-pulse">
+                    <div className="size-10 shrink-0 rounded-md bg-border" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-2.5 w-2/3 rounded-full bg-border" />
+                      <div className="h-2 w-2/5 rounded-full bg-border" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : error ? (
             <div
@@ -443,15 +501,24 @@ export default function SongSearch({
               </p>
             </div>
           ) : (
-            <div
+            <div>
+              <div className="flex items-center justify-between px-4 py-2.5 text-[11px] text-muted">
+                <span className="font-semibold uppercase tracking-wider">Songs</span>
+                <span>{visibleResults.length} results</span>
+              </div>
+              <div
               id={listboxId}
               role="listbox"
               aria-label="Song search results"
               className="max-h-80 overflow-y-auto"
             >
               {visibleResults.map((track, index) => (
-                <button
+                <motion.button
                   key={track.id}
+                  initial={reducedMotion ? false : { opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.18, delay: reducedMotion ? 0 : Math.min(index, 7) * 0.025 }}
+                  tabIndex={-1}
                   id={`${listboxId}-${index}`}
                   type="button"
                   role="option"
@@ -475,7 +542,7 @@ export default function SongSearch({
                     last:border-b-0
                     ${
                       activeIndex === index
-                        ? "bg-surface-hover"
+                        ? "bg-primary-muted"
                         : ""
                     }
                   `}
@@ -507,12 +574,19 @@ export default function SongSearch({
                     </p>
                   </div>
 
-                  <Plus
-                    size={17}
-                    className="shrink-0 text-subtle"
-                  />
-                </button>
+                  {activeIndex === index ? (
+                    <CornerDownLeft size={17} className="shrink-0 text-primary" aria-hidden="true" />
+                  ) : (
+                    <Plus size={17} className="shrink-0 text-subtle" aria-hidden="true" />
+                  )}
+                </motion.button>
               ))}
+              </div>
+              <div className="hidden items-center justify-center gap-4 border-t border-border px-3 py-2 text-[10px] text-muted sm:flex">
+                <span>↑ ↓ Navigate</span>
+                <span>Enter Select</span>
+                <span>Esc Close</span>
+              </div>
             </div>
           )}
 
@@ -528,8 +602,9 @@ export default function SongSearch({
               Music catalogue provided by Deezer
             </a>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }
