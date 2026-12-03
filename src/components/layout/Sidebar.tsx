@@ -23,7 +23,7 @@ const navigation = [
     name: "Play",
     href: "/play",
     icon: AudioLines,
-    enabled: false,
+    enabled: true,
   },
   {
     name: "Leaderboard",
