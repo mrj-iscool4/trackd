@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { legalConfig } from "@/config/legal";
 
 // ─────────────────────────────────────────
 // TYPES
@@ -24,6 +25,22 @@ const credentialsSchema = z.object({
   password: z.string().min(8).max(72),
 });
 
+const registrationLegalSchema = z.object({
+  ageGroup: z.enum(["16_17", "18_plus"]),
+
+  termsAccepted: z.literal("on"),
+
+  privacyAcknowledged: z.literal("on"),
+
+  termsVersion: z.literal(
+    legalConfig.policyVersions.terms
+  ),
+
+  privacyVersion: z.literal(
+    legalConfig.policyVersions.privacy
+  ),
+});
+
 const profileSchema = z.object({
   username: z.string()
     .trim()
@@ -37,10 +54,15 @@ const profileSchema = z.object({
 // REGISTER
 // ─────────────────────────────────────────
 
+
 export async function register(
   _previousState: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  // =========================================
+  // CREDENTIAL VALIDATION
+  // =========================================
+
   const parsed = credentialsSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -61,9 +83,73 @@ export async function register(
     };
   }
 
-  const supabase = await createClient();
+  // =========================================
+  // AGE ELIGIBILITY
+  // =========================================
 
-  // ── Platform registration availability ──
+  const ageGroup = formData.get("ageGroup");
+
+  if (ageGroup === "under_16") {
+    return {
+      error: `You must be at least ${legalConfig.minimumAge} years old to create a Trackd account.`,
+    };
+  }
+
+  if (
+    ageGroup !== "16_17" &&
+    ageGroup !== "18_plus"
+  ) {
+    return {
+      error: "Please select your age group.",
+    };
+  }
+
+  // =========================================
+  // LEGAL ACCEPTANCE
+  // =========================================
+
+  if (formData.get("termsAccepted") !== "on") {
+    return {
+      error: "You must agree to the Terms of Service.",
+    };
+  }
+
+  if (
+    formData.get("privacyAcknowledged") !== "on"
+  ) {
+    return {
+      error: "Please acknowledge our Privacy Policy.",
+    };
+  }
+
+  const legal = registrationLegalSchema.safeParse({
+    ageGroup,
+
+    termsAccepted:
+      formData.get("termsAccepted"),
+
+    privacyAcknowledged:
+      formData.get("privacyAcknowledged"),
+
+    termsVersion:
+      formData.get("termsVersion"),
+
+    privacyVersion:
+      formData.get("privacyVersion"),
+  });
+
+  if (!legal.success) {
+    return {
+      error:
+        "Our registration requirements may have changed. Please refresh the page and try again.",
+    };
+  }
+
+  // =========================================
+  // PLATFORM AVAILABILITY
+  // =========================================
+
+  const supabase = await createClient();
 
   const {
     data: settings,
@@ -100,11 +186,31 @@ export async function register(
     };
   }
 
-  // ── Create authentication account ──
+  // =========================================
+  // CREATE AUTHENTICATION ACCOUNT
+  // =========================================
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
+
     password: parsed.data.password,
+
+    options: {
+      data: {
+        trackd_age_group:
+          legal.data.ageGroup,
+
+        trackd_terms_accepted: true,
+
+        trackd_privacy_acknowledged: true,
+
+        trackd_terms_version:
+          legal.data.termsVersion,
+
+        trackd_privacy_version:
+          legal.data.privacyVersion,
+      },
+    },
   });
 
   if (error) {
@@ -112,17 +218,24 @@ export async function register(
 
     if (error.status === 429) {
       return {
-        error: "Too many requests. Please try again later.",
+        error:
+          "Too many requests. Please try again later.",
       };
     }
 
     return {
-      error: "Unable to create your account. Please try again.",
+      error:
+        "Unable to create your account. Please try again.",
     };
   }
 
+  // =========================================
+  // SESSION & EMAIL CONFIRMATION
+  // =========================================
+
   if (data.session) {
     revalidatePath("/", "layout");
+
     redirect("/account/setup");
   }
 
@@ -131,6 +244,7 @@ export async function register(
       "Check your inbox for a confirmation email from Trackd.",
   };
 }
+
 
 // ─────────────────────────────────────────
 // LOGIN

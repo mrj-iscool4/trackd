@@ -24,6 +24,8 @@ import {
   type AuthState,
 } from "@/app/auth/actions";
 
+import RegistrationRequirements from "@/components/auth/RegistrationRequirements";
+
 interface AuthFormProps {
   mode: "login" | "register" | "setup";
   initialError?: string;
@@ -327,7 +329,11 @@ export default function AuthForm({
               )}
             </>
           )}
+{/* Registration requirements */}
 
+{mode === "register" && (
+  <RegistrationRequirements />
+)}
           {/* Submit */}
           <button
             type="submit"

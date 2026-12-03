@@ -10,6 +10,7 @@ export const legalConfig = {
   websiteUrl: "https://trackd-delta.vercel.app",
 
   minimumAge: 16,
+  adultAge: 18,
 
   jurisdiction: "United Kingdom",
 
@@ -19,6 +20,12 @@ export const legalConfig = {
     provider: "Google AdSense",
     enabled: false,
   },
+
+  policyVersions: {
+  terms: "1.0.0",
+  privacy: "1.0.0",
+  cookies: "1.0.0",
+},
 
   providers: {
     hosting: "Vercel",
