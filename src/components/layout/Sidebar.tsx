@@ -49,7 +49,7 @@ const navigation = [
     name: "Community",
     href: "/community",
     icon: UsersRound,
-    enabled: false,
+    enabled: true,
   },
 ];
 
