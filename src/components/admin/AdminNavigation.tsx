@@ -20,6 +20,7 @@ import {
   BadgeCheck,
   Activity,
   ArrowLeft,
+  Megaphone,
 } from "lucide-react";
 
 // ─────────────────────────────────────────
@@ -105,6 +106,12 @@ const NAVIGATION = [
         href: "/staff/manage/titles",
         icon: Medal,
       },
+    ],
+  },
+  {
+    category: "Advertising",
+    items: [
+      { name: "Advertising & promotions", href: "/admin/advertising", icon: Megaphone },
     ],
   },
   {
