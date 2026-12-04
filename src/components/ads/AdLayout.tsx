@@ -8,10 +8,7 @@ interface AdLayoutProps {
 
 export default function AdLayout({ children }: AdLayoutProps) {
   return (
-    <div className="
-      mx-auto flex w-full max-w-[1640px]
-      flex-1 items-start justify-center gap-5 px-4 sm:px-6 xl:gap-6
-    ">
+    <div className="flex w-full min-w-0 flex-1 items-start gap-6 px-4 sm:px-6 xl:px-8">
       <AdSlot
         placement="homeLeft"
         desktopOnly
@@ -19,7 +16,7 @@ export default function AdLayout({ children }: AdLayoutProps) {
         className="hidden shrink-0 pt-7 min-[1600px]:block"
       />
 
-      <div className="min-w-0 max-w-[1240px] flex-1">
+      <div className="min-w-0 flex-1">
         {children}
       </div>
 

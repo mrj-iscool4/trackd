@@ -69,7 +69,7 @@ function DailyHero() {
 
 function ChallengeCards() {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6 sm:gap-4">
       {difficulties.map((d, index) => (
         <Link key={d.id} href={`/play/${d.id}`} className={`group flex min-w-0 flex-col rounded-xl border border-border bg-surface p-3 transition-colors hover:border-subtle hover:bg-surface-hover sm:p-4 ${focus}`}>
           <div className="relative flex h-[76px] items-center justify-center overflow-hidden rounded-lg sm:h-[96px]" style={{ backgroundColor: `${d.color}0E` }}>
