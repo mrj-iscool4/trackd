@@ -310,7 +310,7 @@ const sections: LegalSection[] = [
         <p>
           Authentication cookies may contain
           or reference session information
-          necessary to maintain a user's
+          necessary to maintain a user&apos;s
           authenticated state.
         </p>
 
@@ -544,7 +544,7 @@ const sections: LegalSection[] = [
         </p>
 
         <p>
-          Trackd's planned advertising system
+          Trackd&apos;s planned advertising system
           will not serve personalised
           advertisements to users under
           the age of 18.
@@ -552,7 +552,7 @@ const sections: LegalSection[] = [
 
         <p>
           Appropriate protective defaults
-          will be applied where a user's
+          will be applied where a user&apos;s
           age cannot be established reliably.
         </p>
       </>

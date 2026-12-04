@@ -22,7 +22,13 @@ async function rpc<T>(name:string,schema:z.ZodType<T>,args?:Record<string,unknow
   if(error) throw new Error("The request could not be completed. Please check your account access or try again.");
   return schema.parse(data);
 }
-export const getEvent=(slug=christmasSlug)=>rpc("get_seasonal_event",event.nullable(),{p_slug:slug});
+export async function getEvent(slug=christmasSlug){
+  const result=await rpc("get_seasonal_event",event.nullable(),{p_slug:slug});
+  if(slug===christmasSlug&&result&&(result.startsOn!=="2026-12-05"||result.endsOn!=="2026-12-25")){
+    throw new Error("The Christmas calendar dates are misconfigured.");
+  }
+  return result;
+}
 export const claimDoor=(slug:string,date:string)=>rpc("claim_seasonal_door",claim,{p_slug:slug,p_date:date});
 export const getInventory=()=>rpc("get_seasonal_inventory",inventory);
 export const getAdminEvents=()=>rpc("admin_get_seasonal_events",admin);

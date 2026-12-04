@@ -166,7 +166,7 @@ const sections: LegalSection[] = [
           </li>
 
           <li>
-            Access another person's account
+            Access another person&apos;s account
             without authorisation.
           </li>
         </ul>
@@ -201,14 +201,14 @@ const sections: LegalSection[] = [
 
         <p>
           Daily challenges operate according
-          to the platform's published schedule.
+          to the platform&apos;s published schedule.
           Unfinished challenges may expire
           when their availability period ends.
         </p>
 
         <p>
           Gameplay results are determined by
-          Trackd's server-side game systems.
+          Trackd&apos;s server-side game systems.
           If you believe a result is incorrect,
           you may contact us to request a review.
         </p>
@@ -332,7 +332,7 @@ const sections: LegalSection[] = [
           </li>
 
           <li>
-            Discloses another person's private
+            Discloses another person&apos;s private
             information without permission.
           </li>
 
@@ -348,7 +348,7 @@ const sections: LegalSection[] = [
 
         <p>
           You must not deliberately disrupt
-          Trackd's infrastructure, interfere
+          Trackd&apos;s infrastructure, interfere
           with other users or attempt to gain
           unauthorised access to protected systems.
         </p>
@@ -647,7 +647,7 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          Trackd's original branding, interface,
+          Trackd&apos;s original branding, interface,
           software, graphics and written content
           are protected by applicable intellectual
           property laws.

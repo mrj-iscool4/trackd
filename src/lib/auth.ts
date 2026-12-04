@@ -12,21 +12,24 @@ export const getCurrentUser = cache(async () => {
     return null;
   }
 
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  const [profileResult, statisticsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single(),
+    supabase
+      .from("user_statistics")
+      .select("*")
+      .eq("user_id", user.id)
+      .single(),
+  ]);
 
+  const { data: profile, error } = profileResult;
   if (error || !profile) {
     return null;
   }
-
-  const { data: statistics } = await supabase
-    .from("user_statistics")
-    .select("*")
-    .eq("user_id", user.id)
-    .single();
+  const { data: statistics } = statisticsResult;
 
   let title = null;
 

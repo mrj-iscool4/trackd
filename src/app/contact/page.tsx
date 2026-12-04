@@ -274,7 +274,7 @@ export default function ContactPage() {
           Whether you have a question,
           have encountered an issue or
           want to share feedback,
-          we're here to help.
+          we&apos;re here to help.
         </p>
 
       </header>

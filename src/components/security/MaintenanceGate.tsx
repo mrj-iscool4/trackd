@@ -13,17 +13,17 @@ export default async function MaintenanceGate({
 }) {
   await connection();
 
-  const user = await getCurrentUser();
+  const [user, settings] = await Promise.all([
+    getCurrentUser(),
+    (async () => {
+      const supabase = await createClient();
+      return supabase.rpc("get_platform_settings");
+    })(),
+  ]);
 
-  if (user?.role === "owner") {
-    return children;
-  }
+  if (user?.role === "owner") return children;
 
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.rpc(
-    "get_platform_settings"
-  );
+  const { data, error } = settings;
 
   if (error || !data) {
     return (

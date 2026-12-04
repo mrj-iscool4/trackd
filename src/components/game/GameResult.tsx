@@ -497,7 +497,7 @@ export default function GameResult({
               uppercase tracking-widest text-muted
             ">
               <Disc3 size={14} />
-              Today's mystery track
+              Today&apos;s mystery track
             </div>
 
             <motion.div

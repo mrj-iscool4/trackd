@@ -76,7 +76,21 @@ export default function AdvertisingDashboard() {
     setRevision(n => n + 1);
   }, [client]);
 
-  useEffect(() => { void load().catch(e => setError(e instanceof Error ? e.message : "Unable to load advertising.")); }, [load]);
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void load().catch(e => {
+        if (active) setError(e instanceof Error ? e.message : "Unable to load advertising.");
+      });
+    }, 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [load]);
+
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(Date.now()), 0);
+    return () => window.clearTimeout(timer);
+  }, [data]);
 
   const save: Save = async (action, values) => {
     setBusy(true); setError(""); setNotice("");
@@ -104,7 +118,7 @@ export default function AdvertisingDashboard() {
       {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
       {!data ? <p className="text-sm text-muted">{error ? "Advertising unavailable." : "Loading advertising…"}</p> : <>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[["Active campaigns",data.campaigns.filter(c=>c.status==="active" && (!c.starts_at || Date.parse(c.starts_at)<=Date.now()) && (!c.ends_at || Date.parse(c.ends_at)>Date.now())).length],["Creatives",data.creatives.length],["Placements",data.placements.length]].map(([label,value])=>
+          {[["Active campaigns",data.campaigns.filter(c=>c.status==="active" && (!c.starts_at || Date.parse(c.starts_at)<=now) && (!c.ends_at || Date.parse(c.ends_at)>now)).length],["Creatives",data.creatives.length],["Placements",data.placements.length]].map(([label,value])=>
             <article key={label} className={panel}><Megaphone size={20} className="text-primary"/><p className="text-xs text-muted">{label}</p><p className="text-2xl font-semibold tabular-nums">{value}</p></article>)}
         </div>
         <nav aria-label="Advertising sections" className="flex flex-wrap gap-2">

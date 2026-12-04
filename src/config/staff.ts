@@ -156,14 +156,14 @@ export function canAccessStaffModule(
   permissions: string[],
   id: string
 ): boolean {
-  const module = getStaffModule(id);
+  const staffModule = getStaffModule(id);
 
-  if (!module) {
+  if (!staffModule) {
     return false;
   }
 
   return hasPermission(
     permissions,
-    module.permission
+    staffModule.permission
   );
 }

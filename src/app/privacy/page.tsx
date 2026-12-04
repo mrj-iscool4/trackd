@@ -527,7 +527,7 @@ const sections: LegalSection[] = [
 
         <p>
           Users aged 16 and 17 continue to have
-          protections under applicable children's
+          protections under applicable children&apos;s
           data protection requirements.
         </p>
 
@@ -775,8 +775,8 @@ const sections: LegalSection[] = [
 
         <p>
           You have the right to complain to the
-          Information Commissioner's Office
-          (ICO), the UK's data protection regulator.
+          Information Commissioner&apos;s Office
+          (ICO), the UK&apos;s data protection regulator.
         </p>
 
         <p>
@@ -785,7 +785,7 @@ const sections: LegalSection[] = [
             target="_blank"
             rel="noopener noreferrer"
           >
-            Contact the Information Commissioner's Office
+            Contact the Information Commissioner&apos;s Office
           </a>
         </p>
       </>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useRef } from "react";
+import { createElement, useState, useEffect, useRef } from "react";
 import { recordAdvertisingEvent } from "@/lib/advertising/events";
 import {
   ArrowRight,
@@ -117,10 +117,10 @@ function CreativeArtwork({
           style={{ width: `${scale * 100}%`, height: `${scale * 100}%` }}
         />
       ))}
-      <Icon
-        strokeWidth={1.4}
-        className={sidebar ? "size-9" : "size-20 xl:size-28"}
-      />
+      {createElement(Icon, {
+        strokeWidth: 1.4,
+        className: sidebar ? "size-9" : "size-20 xl:size-28",
+      })}
     </div>
   );
 }
