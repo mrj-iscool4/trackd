@@ -54,6 +54,16 @@ const storageClipSchema = z.object({
   attempt: z.number().int().min(1).max(6),
 });
 
+const deezerClipSchema = z.object({
+  trackId: z.string().regex(/^[0-9]{1,20}$/),
+  attempt: z.number().int().min(1).max(6),
+  duration: z.number().int().positive(),
+});
+
+const deezerTrackSchema = z.object({
+  preview: z.string().url(),
+});
+
 // =========================================
 // HELPERS
 // =========================================
@@ -92,6 +102,50 @@ function isSafeStoragePath(
       segment !== "." &&
       segment !== ".."
   );
+}
+
+function isTrustedDeezerUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      (hostname === "deezer.com" ||
+        hostname.endsWith(".deezer.com") ||
+        hostname === "dzcdn.net" ||
+        hostname.endsWith(".dzcdn.net"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function getDeezerPreview(trackId: string): Promise<string | null> {
+  try {
+    if (!/^[0-9]{1,20}$/.test(trackId)) return null;
+
+    const response = await fetch(`https://api.deezer.com/track/${trackId}`, {
+      cache: "no-store",
+      redirect: "error",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return null;
+
+    const result = deezerTrackSchema.safeParse(await response.json());
+    if (!result.success || !isTrustedDeezerUrl(result.data.preview)) return null;
+    return result.data.preview;
+  } catch (error) {
+    console.error(
+      "[AUDIO] Deezer preview lookup failed:",
+      error instanceof Error ? error.name : "Unknown error"
+    );
+    return null;
+  }
 }
 
 // =========================================
@@ -272,10 +326,56 @@ export async function GET(
       );
     }
 
-    return errorResponse(
-      "No approved audio clip is available.",
-      503
+    // Owner-only development fallback for sessions without an approved clip.
+    if (process.env.DEEZER_PREVIEW_ENABLED !== "true") {
+      return errorResponse("No approved audio clip is available.", 503);
+    }
+
+    const { data: isOwner, error: ownerError } = await supabase.rpc("is_owner");
+    if (ownerError || isOwner !== true) {
+      return errorResponse("No approved audio clip is available.", 503);
+    }
+
+    const { data: deezerClip, error: deezerError } = await admin.rpc(
+      "get_deezer_game_audio_for_user",
+      {
+        p_user_id: user.id,
+        p_session_id: parsed.data.session,
+      }
     );
+
+    if (deezerError) {
+      console.error("[AUDIO] Deezer session lookup failed:", deezerError.code);
+      return errorResponse(
+        "Audio unavailable for this session.",
+        deezerError.message === "Audio unavailable" ? 503 : 403
+      );
+    }
+
+    const clip = deezerClipSchema.safeParse(deezerClip);
+    if (!clip.success) {
+      return errorResponse("Invalid audio configuration.", 500);
+    }
+
+    if (
+      parsed.data.attempt !== undefined &&
+      parsed.data.attempt !== clip.data.attempt
+    ) {
+      return errorResponse(
+        "Game state has changed. Refresh the challenge.",
+        409
+      );
+    }
+
+    const previewUrl = await getDeezerPreview(clip.data.trackId);
+    if (!previewUrl) {
+      return errorResponse("Deezer preview is currently unavailable.", 503);
+    }
+
+    return NextResponse.redirect(previewUrl, {
+      status: 307,
+      headers: NO_CACHE,
+    });
 
   } catch (error) {
     console.error(

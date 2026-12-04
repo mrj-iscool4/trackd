@@ -13,12 +13,16 @@ test("game actions check account access and delegate game limits to protected RP
   assert.match(actions, /Rate limiting is enforced atomically/);
 });
 
-test("audio only serves private stored clips and has no provider preview redirect", async () => {
+test("audio fallback is feature-flagged, owner-only, and URL-validated", async () => {
   const route = await source("src/app/api/game/audio/route.ts");
   assert.match(route, /get_game_audio_clip_for_user/);
   assert.match(route, /consumeRateLimit\(\s*"game\.audio"\s*\)/);
   assert.match(route, /from\(AUDIO_BUCKET\)/);
-  assert.doesNotMatch(route, /getDeezerPreview|NextResponse\.redirect|DEEZER_PREVIEW_ENABLED|get_deezer_game_audio_for_user/);
+  assert.match(route, /DEEZER_PREVIEW_ENABLED !== "true"/);
+  assert.match(route, /supabase\.rpc\("is_owner"\)/);
+  assert.match(route, /get_deezer_game_audio_for_user/);
+  assert.match(route, /isTrustedDeezerUrl/);
+  assert.match(route, /NextResponse\.redirect\(previewUrl/);
 });
 
 test("external and privileged request handlers consume distributed limits", async () => {
