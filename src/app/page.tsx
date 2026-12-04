@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import AdLayout from "@/components/ads/AdLayout";
 import HeroCarousel from "@/components/ads/HeroCarousel";
 import HomeHelp from "@/components/home/HomeHelp";
+import ChristmasAnnouncement from "@/components/events/ChristmasAnnouncement";
 
 const difficulties = [
   { id: "easy", name: "Easy", duration: "5s", xp: 50, color: "#24E263" },
@@ -101,6 +102,7 @@ export default function Home() {
           <div><h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Discover</h1><p className="mt-1.5 text-sm text-muted sm:text-base">Your daily dose of music.</p></div>
           <Suspense fallback={null}><AccountSummary /></Suspense>
         </div>
+        <ChristmasAnnouncement />
         <HeroCarousel><DailyHero /></HeroCarousel>
         <section aria-labelledby="daily-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
