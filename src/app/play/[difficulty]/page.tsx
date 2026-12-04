@@ -140,31 +140,21 @@ async function GameContent({
 
   // Enforce account restrictions and platform settings.
 
-const access = await getGameplayAccess();
+  const access = await getGameplayAccess();
 
-if (
-  access.reason === "legal_requirements_required"
-) {
-  redirect("/account/eligibility");
-}
-
-if (!access.allowed) {
-    return (
-      <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-
-        <AccessNotice />
-
-        <RestrictedGameplay />
-
-      </div>
-    );
+  if (
+    access.reason === "legal_requirements_required"
+  ) {
+    redirect("/account/eligibility");
   }
 
-  // Temporary private gameplay restriction.
-  // Keep this enabled until public release is approved.
-
-  if (user.role !== "owner") {
-    return <RestrictedGameplay testing />;
+  if (!access.allowed) {
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+        <AccessNotice />
+        <RestrictedGameplay />
+      </div>
+    );
   }
 
   // Only authorised players reach GameClient.
@@ -173,7 +163,7 @@ if (!access.allowed) {
     <GameClient
       key={difficulty}
       difficulty={difficulty}
-      testMode={user.role === "owner"}
+      testMode={false}
     />
   );
 }

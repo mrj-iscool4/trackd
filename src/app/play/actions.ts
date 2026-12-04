@@ -121,39 +121,29 @@ async function authoriseGameplay():
       };
     }
 
-    const {
-      data: isOwner,
-      error: ownerError,
-    } = await supabase.rpc("is_owner");
+    // Enforce central gameplay permissions.
 
-    if (ownerError || isOwner !== true) {
+    const access = await getGameplayAccess();
+
+    if (!access.allowed) {
+      if (
+        access.reason === "legal_requirements_required"
+      ) {
+        return {
+          allowed: false,
+          error:
+            "Please complete your account requirements before playing.",
+        };
+      }
+
       return {
         allowed: false,
-        error: "Gameplay is currently restricted.",
+        error:
+          access.reason === "account_restricted"
+            ? "Your account is restricted from gameplay."
+            : "Gameplay is currently unavailable.",
       };
     }
-
-const access = await getGameplayAccess();
-
-if (!access.allowed) {
-  if (
-    access.reason === "legal_requirements_required"
-  ) {
-    return {
-      allowed: false,
-      error:
-        "Please complete your account requirements before playing.",
-    };
-  }
-
-  return {
-    allowed: false,
-    error:
-      access.reason === "account_restricted"
-        ? "Your account is restricted from gameplay."
-        : "Gameplay is currently unavailable.",
-  };
-}
 
     // Rate limiting is enforced atomically
     // by the gameplay RPCs.
@@ -166,7 +156,9 @@ if (!access.allowed) {
   } catch (error) {
     console.error(
       "[GAMEPLAY] Authorisation failed:",
-      error
+      error instanceof Error
+        ? error.name
+        : "Unknown error"
     );
 
     return {

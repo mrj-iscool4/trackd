@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { consumeRateLimit } from "@/lib/security/rate-limit";
-import { logSecurityEvent } from "@/lib/security/events";
+
 import { getGameplayAccess } from "@/lib/security/access";
 
 // =========================================
@@ -246,37 +246,6 @@ export async function GET(
             )
           ),
         }
-      );
-    }
-
-    // Owner-only development testing
-
-    const {
-      data: isOwner,
-      error: ownerError,
-    } = await supabase.rpc("is_owner");
-
-    if (ownerError) {
-      return errorResponse(
-        "Audio temporarily unavailable.",
-        503
-      );
-    }
-
-    if (isOwner !== true) {
-      await logSecurityEvent({
-        userId: user.id,
-
-        event: "unauthorised_audio_request",
-
-        details: {
-          reason: "owner_testing_required",
-        },
-      });
-
-      return errorResponse(
-        "Audio access denied.",
-        403
       );
     }
 
