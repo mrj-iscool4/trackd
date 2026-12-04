@@ -12,6 +12,7 @@ interface AdSlotProps {
   placement: AdPlacement;
   className?: string;
   desktopOnly?: boolean;
+  showPlaceholder?: boolean;
 }
 
 const DESKTOP_QUERY = "(min-width: 1600px)";
@@ -40,6 +41,7 @@ export default function AdSlot({
   placement,
   className = "",
   desktopOnly = false,
+  showPlaceholder = true,
 }: AdSlotProps) {
   const config = adsConfig.placements[placement];
 
@@ -56,7 +58,7 @@ export default function AdSlot({
   // Sidebars show the first ordered active creative. They do not auto-refresh
   // through several sponsors like the editorial homepage carousel.
   const creative = advertising?.enabled ? advertising.items[0] : undefined;
-  const showPreview = adsConfig.preview && !adsConfig.enabled;
+  const showPreview = showPlaceholder && adsConfig.preview && !adsConfig.enabled;
 
   if (!creative && !showPreview) return null;
 
