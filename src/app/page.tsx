@@ -25,6 +25,7 @@ import {
 
 import { siteConfig } from "@/config/site";
 import AdLayout from "@/components/ads/AdLayout";
+import HeroCarousel from "@/components/ads/HeroCarousel";
 
 // =========================================
 // CONFIGURATION
@@ -251,167 +252,164 @@ export default function Home() {
             HERO BANNER
         ================================= */}
 
-        <motion.section
-          variants={itemVariants}
-          className="
-            relative isolate overflow-hidden
-            rounded-2xl border border-border
-            bg-surface
-          "
-        >
+        <motion.section variants={itemVariants}>
+          <HeroCarousel>
+            <div className="relative isolate h-full overflow-hidden bg-surface">
 
-          {/* Subtle background gradient */}
+              {/* Subtle background gradient */}
 
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 -z-10"
-            style={{
-              background:
-                "linear-gradient(115deg, #24e26306 0%, transparent 50%, #24e2630b 100%)",
-            }}
-          />
-
-          <HeroWaveform />
-
-          <div className="
-            relative z-10 px-7 py-10
-            sm:px-10 sm:py-12
-            lg:max-w-[58%] lg:px-12 lg:py-14
-          ">
-
-            {/* Brand */}
-
-            <div className="
-              mb-7 flex items-center gap-2.5
-            ">
-              <AudioLines
-                size={29}
-                strokeWidth={2.8}
-                className="text-primary"
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 -z-10"
+                style={{
+                  background:
+                    "linear-gradient(115deg, #24e26306 0%, transparent 50%, #24e2630b 100%)",
+                }}
               />
 
-              <span className="
-                text-3xl font-bold
-                lowercase tracking-tighter
+              <HeroWaveform />
+
+              <div className="
+                relative z-10 px-7 py-10
+                sm:px-10 sm:py-12
+                lg:max-w-[58%] lg:px-12 lg:py-14
               ">
-                {siteConfig.name}
-              </span>
-            </div>
 
-            {/* Hero title */}
+                {/* Brand */}
 
-            <h1 className="
-              text-3xl font-bold leading-[1.15]
-              tracking-tight sm:text-4xl
-              lg:text-5xl
-            ">
-              Think you know
-              <br />
-              <span className="text-primary">
-                your music?
-              </span>
-            </h1>
-
-            <p className="
-              mt-4 max-w-md text-sm
-              leading-relaxed text-muted
-              sm:text-base
-            ">
-              Put your music knowledge to the test.
-              Identify mystery tracks, earn experience
-              and compete for the top spot.
-            </p>
-
-            {/* Hero actions */}
-
-            <div className="
-              mt-7 flex flex-wrap
-              items-center gap-3
-            ">
-              <motion.div
-                whileHover={
-                  reducedMotion
-                    ? undefined
-                    : { y: -2 }
-                }
-                whileTap={
-                  reducedMotion
-                    ? undefined
-                    : { scale: 0.97 }
-                }
-              >
-                <Link
-                  href="/play"
-                  className="
-                    inline-flex items-center
-                    justify-center gap-2
-                    rounded-lg bg-primary
-                    px-5 py-3 text-sm
-                    font-semibold text-background
-                    transition-colors
-                    hover:bg-primary-hover
-                  "
-                >
-                  <Play
-                    size={16}
-                    fill="currentColor"
+                <div className="
+                  mb-7 flex items-center gap-2.5
+                ">
+                  <AudioLines
+                    size={29}
+                    strokeWidth={2.8}
+                    className="text-primary"
                   />
 
-                  Play challenges
+                  <span className="
+                    text-3xl font-bold
+                    lowercase tracking-tighter
+                  ">
+                    {siteConfig.name}
+                  </span>
+                </div>
 
-                  <ArrowRight size={16} />
-                </Link>
-              </motion.div>
+                {/* Hero title */}
 
-              <motion.div
-                whileTap={
-                  reducedMotion
-                    ? undefined
-                    : { scale: 0.97 }
-                }
-              >
-                <a
-                  href="#how-to-play"
-                  className="
-                    inline-flex items-center
-                    justify-center rounded-lg
-                    border border-border
-                    bg-background/50
-                    px-5 py-3 text-sm
-                    font-medium text-muted
-                    transition-colors
-                    hover:bg-surface-hover
-                    hover:text-foreground
-                  "
-                >
-                  How to play
-                </a>
-              </motion.div>
+                <h1 className="
+                  text-3xl font-bold leading-[1.15]
+                  tracking-tight sm:text-4xl
+                  lg:text-5xl
+                ">
+                  Think you know
+                  <br />
+                  <span className="text-primary">
+                    your music?
+                  </span>
+                </h1>
+
+                <p className="
+                  mt-4 max-w-md text-sm
+                  leading-relaxed text-muted
+                  sm:text-base
+                ">
+                  Put your music knowledge to the test.
+                  Identify mystery tracks, earn experience
+                  and compete for the top spot.
+                </p>
+
+                {/* Hero actions */}
+
+                <div className="
+                  mt-7 flex flex-wrap
+                  items-center gap-3
+                ">
+                  <motion.div
+                    whileHover={
+                      reducedMotion
+                        ? undefined
+                        : { y: -2 }
+                    }
+                    whileTap={
+                      reducedMotion
+                        ? undefined
+                        : { scale: 0.97 }
+                    }
+                  >
+                    <Link
+                      href="/play"
+                      className="
+                        inline-flex items-center
+                        justify-center gap-2
+                        rounded-lg bg-primary
+                        px-5 py-3 text-sm
+                        font-semibold text-background
+                        transition-colors
+                        hover:bg-primary-hover
+                      "
+                    >
+                      <Play
+                        size={16}
+                        fill="currentColor"
+                      />
+
+                      Play challenges
+
+                      <ArrowRight size={16} />
+                    </Link>
+                  </motion.div>
+
+                  <motion.div
+                    whileTap={
+                      reducedMotion
+                        ? undefined
+                        : { scale: 0.97 }
+                    }
+                  >
+                    <a
+                      href="#how-to-play"
+                      className="
+                        inline-flex items-center
+                        justify-center rounded-lg
+                        border border-border
+                        bg-background/50
+                        px-5 py-3 text-sm
+                        font-medium text-muted
+                        transition-colors
+                        hover:bg-surface-hover
+                        hover:text-foreground
+                      "
+                    >
+                      How to play
+                    </a>
+                  </motion.div>
+                </div>
+
+                <div className="
+                  mt-7 flex flex-wrap items-center
+                  gap-x-5 gap-y-2
+                  text-xs text-subtle
+                ">
+                  <span className="flex items-center gap-1.5">
+                    <CalendarDays size={13} />
+                    Daily challenges
+                  </span>
+
+                  <span className="flex items-center gap-1.5">
+                    <Headphones size={13} />
+                    Six difficulties
+                  </span>
+
+                  <span className="flex items-center gap-1.5">
+                    <Trophy size={13} />
+                    Global rankings
+                  </span>
+                </div>
+
+              </div>
+
             </div>
-
-            <div className="
-              mt-7 flex flex-wrap items-center
-              gap-x-5 gap-y-2
-              text-xs text-subtle
-            ">
-              <span className="flex items-center gap-1.5">
-                <CalendarDays size={13} />
-                Daily challenges
-              </span>
-
-              <span className="flex items-center gap-1.5">
-                <Headphones size={13} />
-                Six difficulties
-              </span>
-
-              <span className="flex items-center gap-1.5">
-                <Trophy size={13} />
-                Global rankings
-              </span>
-            </div>
-
-          </div>
-
+          </HeroCarousel>
         </motion.section>
 
         {/* =================================
