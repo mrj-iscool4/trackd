@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import { getProfileByUsername } from "@/lib/profile";
 
+import { getProfileCosmetics } from "@/lib/cosmetics/server";
 import ProfileHeader from "@/components/profile/ProfileHeader";
 import ProfileStatistics from "@/components/profile/ProfileStatistics";
 import DifficultyStatistics from "@/components/profile/DifficultyStatistics";
@@ -49,12 +50,14 @@ async function ProfileContent({
   }
 
   const isOwner = currentUser?.id === profile.id;
+  const cosmetics = await getProfileCosmetics(profile.id);
 
   return (
     <div className="space-y-8">
       <ProfileHeader
         profile={profile}
         isOwner={isOwner}
+        cosmetics={cosmetics}
       />
 
       <ProfileTabs

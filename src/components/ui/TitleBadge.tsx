@@ -1,5 +1,6 @@
 import {
   Award,
+  Gift,
   Crown,
   Music,
   Target,
@@ -15,6 +16,7 @@ import {
 
 const TITLE_ICONS: Record<string, LucideIcon> = {
   award: Award,
+  gift: Gift,
   crown: Crown,
   music: Music,
   target: Target,

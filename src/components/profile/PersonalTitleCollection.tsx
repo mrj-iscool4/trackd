@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 
+import { getRarity, RARITY_ORDER as RARITIES } from "@/config/rarities";
 import TitleBadge from "@/components/ui/TitleBadge";
 
 import { setEquippedTitle } from "@/app/account/titles/actions";
@@ -33,14 +34,6 @@ interface PersonalTitleCollectionProps {
 
 type Filter = "all" | "unlocked" | "locked";
 
-const RARITY_ORDER: Record<string, number> = {
-  common: 0,
-  uncommon: 1,
-  rare: 2,
-  epic: 3,
-  legendary: 4,
-  mythic: 5,
-};
 
 const FILTERS = [
   { id: "all", label: "All titles" },
@@ -48,14 +41,6 @@ const FILTERS = [
   { id: "locked", label: "Locked" },
 ] as const;
 
-const RARITIES = [
-  "common",
-  "uncommon",
-  "rare",
-  "epic",
-  "legendary",
-  "mythic",
-];
 
 export default function PersonalTitleCollection({
   titles,
@@ -125,8 +110,8 @@ export default function PersonalTitleCollection({
         }
 
         return (
-          (RARITY_ORDER[a.rarity.toLowerCase()] ?? 99) -
-          (RARITY_ORDER[b.rarity.toLowerCase()] ?? 99)
+          getRarity(a.rarity.toLowerCase()).order -
+          getRarity(b.rarity.toLowerCase()).order
         );
       });
   }, [titles, filter, rarity, search, equipped]);
