@@ -213,7 +213,7 @@ export default function HeroCarousel({ children }: HeroCarouselProps) {
             aria-label={`${index + 2} of ${ids.length}: ${creative.heading}`}
             className="col-start-1 row-start-1 flex min-w-0"
           >
-            <AdCreative creative={creative} format="hero" />
+            <AdCreative creative={creative} format="hero" active={currentId === creative.id} analyticsEnabled={advertising?.enabled === true && advertising.analyticsEnabled === true} />
           </motion.div>
         ))}
       </div>

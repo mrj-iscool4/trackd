@@ -88,6 +88,7 @@ export default function AdSlot({
               key={creative.id}
               creative={creative}
               format="sidebar"
+              analyticsEnabled={advertising?.enabled === true && advertising.analyticsEnabled === true}
             />
           ) : (
             <>

@@ -41,6 +41,7 @@ export const advertisingResponseSchema = z.discriminatedUnion("enabled", [
     enabled: z.literal(true),
     placement: advertisingPlacementSchema,
     autoplay: z.boolean(),
+    analyticsEnabled: z.boolean().optional(),
     intervalMs: z.number().int().min(5000).max(30000),
     items: z.array(advertisingCreativeSchema).max(20),
   }),

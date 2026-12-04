@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { recordAdvertisingEvent } from "@/lib/advertising/events";
 import {
   ArrowRight,
   AudioLines,
@@ -24,6 +25,8 @@ import type { AdvertisingCreative } from "@/types/advertising";
 interface AdCreativeProps {
   creative: AdvertisingCreative;
   format: "hero" | "sidebar";
+  active?: boolean;
+  analyticsEnabled?: boolean;
 }
 
 const icons = new Map<string, LucideIcon>([
@@ -122,7 +125,7 @@ function CreativeArtwork({
   );
 }
 
-function CreativeButton({ creative }: { creative: AdvertisingCreative }) {
+function CreativeButton({ creative, analyticsEnabled }: { creative: AdvertisingCreative; analyticsEnabled: boolean }) {
   const destination = getAdvertisingDestination(creative.destinationUrl);
   if (!destination || !creative.buttonLabel?.trim()) return null;
 
@@ -150,6 +153,7 @@ function CreativeButton({ creative }: { creative: AdvertisingCreative }) {
     return (
       <a
         href={destination.href}
+        onClick={() => { if (analyticsEnabled) void recordAdvertisingEvent(creative.id,"click"); }}
         target="_blank"
         rel={
           creative.type === "sponsorship"
@@ -168,6 +172,7 @@ function CreativeButton({ creative }: { creative: AdvertisingCreative }) {
   return (
     <Link
       href={destination.href}
+      onClick={() => { if (analyticsEnabled) void recordAdvertisingEvent(creative.id,"click"); }}
       prefetch={false}
       className={className}
       style={style}
@@ -180,7 +185,28 @@ function CreativeButton({ creative }: { creative: AdvertisingCreative }) {
 export default function AdCreative({
   creative,
   format,
+  active = true,
+  analyticsEnabled = false,
 }: AdCreativeProps) {
+  const element = useRef<HTMLDivElement>(null);
+  const counted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!analyticsEnabled || !active || !element.current || counted.current === creative.id || typeof IntersectionObserver === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let visible = false;
+    const cancel = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; };
+    const update = () => {
+      cancel();
+      if (visible && document.visibilityState === "visible" && counted.current !== creative.id) timer = setTimeout(() => {
+        if (document.visibilityState !== "visible") return;
+        counted.current = creative.id;
+        void recordAdvertisingEvent(creative.id,"impression");
+      },1000);
+    };
+    const observer = new IntersectionObserver(entries => { visible = entries.some(e=>e.isIntersecting && e.intersectionRatio>=0.5); update(); },{threshold:0.5});
+    observer.observe(element.current); document.addEventListener("visibilitychange",update);
+    return () => {cancel();observer.disconnect();document.removeEventListener("visibilitychange",update);};
+  },[active,creative.id,analyticsEnabled]);
   const sidebar = format === "sidebar";
   const foreground = readableText(creative.backgroundColor);
   const headingAccent =
@@ -200,6 +226,7 @@ export default function AdCreative({
 
   return (
     <div
+      ref={element}
       className={`relative isolate flex min-w-0 overflow-hidden ${
         sidebar
           ? "h-full flex-col items-center justify-center gap-4 px-3 py-5 text-center"
@@ -258,7 +285,7 @@ export default function AdCreative({
           </p>
         )}
 
-        <CreativeButton creative={creative} />
+        <CreativeButton creative={creative} analyticsEnabled={analyticsEnabled} />
       </div>
 
       {!sidebar && (
