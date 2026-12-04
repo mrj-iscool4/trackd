@@ -97,7 +97,7 @@ const audioSrc =
       }`
     : null;
 
-const gameplayEnabled = testMode;
+const gameplayEnabled = true;
 
   const finished = Boolean(
     session && session.status !== "in_progress"
@@ -455,11 +455,9 @@ const gameplayEnabled = testMode;
               <Play size={18} />
             )}
 
-            {pending
-              ? "Loading challenge..."
-              : gameplayEnabled
-                ? "Start or resume challenge"
-                : "Audio unavailable"}
+           {pending
+  ? "Loading challenge..."
+  : "Start or resume challenge"}
           </button>
 
         </section>
