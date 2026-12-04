@@ -118,10 +118,10 @@ export default function HeroCarousel({ children }: HeroCarouselProps) {
       initial: false as const,
       animate: {
         opacity: active ? 1 : 0,
-        x: reducedMotion || active ? 0 : direction * -24,
+        x: reducedMotion || active ? 0 : direction * -10,
       },
       transition: {
-        duration: reducedMotion ? 0 : 0.35,
+        duration: reducedMotion ? 0 : 0.2,
         ease: "easeOut" as const,
       },
       "aria-hidden": !active,
@@ -135,7 +135,7 @@ export default function HeroCarousel({ children }: HeroCarouselProps) {
 
   const controlClass = `
     inline-flex size-8 shrink-0 items-center justify-center
-    rounded-md border border-border bg-background/50
+    rounded-md bg-transparent
     text-muted transition-colors hover:bg-surface-hover
     hover:text-foreground focus-visible:outline
     focus-visible:outline-2 focus-visible:outline-primary
@@ -145,7 +145,7 @@ export default function HeroCarousel({ children }: HeroCarouselProps) {
     <section
       aria-label="Trackd highlights"
       aria-roledescription={hasMultipleSlides ? "carousel" : undefined}
-      className="relative isolate overflow-hidden rounded-2xl border border-border bg-surface"
+      className="relative isolate overflow-hidden rounded-xl border border-border bg-surface"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)}
@@ -220,7 +220,7 @@ export default function HeroCarousel({ children }: HeroCarouselProps) {
 
       {hasMultipleSlides && (
         <div
-          className="relative z-10 flex items-center justify-between gap-3 border-t border-border bg-surface px-3 py-2.5 sm:px-5"
+          className="relative z-10 flex items-center justify-between gap-3 border-t border-border bg-surface px-3 py-1 sm:px-4"
           aria-label="Carousel controls"
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

@@ -85,21 +85,21 @@ if (!access.allowed) {
 
 function PlaySkeleton() {
   return (
-    <div className="mx-auto w-full max-w-6xl animate-pulse space-y-8 px-6 py-8">
+    <div className="mx-auto w-full max-w-6xl motion-safe:animate-pulse space-y-6 px-4 py-6 sm:px-6">
 
       <div className="space-y-3">
         <div className="h-9 w-64 rounded-md bg-surface" />
         <div className="h-4 w-48 rounded-md bg-surface" />
       </div>
 
-      <div className="h-36 rounded-xl border border-border bg-surface" />
+      <div className="h-28 rounded-lg border border-border bg-surface" />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 
         {Array.from({ length: 6 }, (_, index) => (
           <div
             key={index}
-            className="h-72 rounded-xl border border-border bg-surface"
+            className="h-48 rounded-lg border border-border bg-surface"
           />
         ))}
 

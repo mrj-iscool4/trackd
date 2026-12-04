@@ -7,8 +7,6 @@ import {
   UsersRound,
   CalendarRange,
   Crown,
-  Settings,
-  Layers,
 } from "lucide-react";
 
 import Link from "next/link";
@@ -65,20 +63,20 @@ export default function Sidebar() {
         aria-label="Home"
         className="flex size-10 items-center justify-center text-primary"
       >
-        <Layers size={26} strokeWidth={2.5} />
+        <AudioLines size={25} strokeWidth={2.5} />
       </Link>
 
       <div className="my-4 h-px w-7 bg-border" />
 
       {/* Navigation */}
-      <nav className="flex flex-1 flex-col gap-2">
+      <nav className="flex flex-1 flex-col gap-1.5" aria-label="Main navigation">
         {navigation.map((item) => {
           const Icon = item.icon;
-          const active = pathname === item.href;
+          const active = pathname === item.href || (item.href !== "/" && pathname?.startsWith(`${item.href}/`));
 
           const classes = `
             flex size-11 items-center justify-center
-            rounded-lg transition-colors
+            rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-primary
             ${
               active
                 ? "bg-primary-muted text-primary"
@@ -107,7 +105,7 @@ export default function Sidebar() {
                 </button>
               )}
 
-              <span className="pointer-events-none absolute left-full top-1/2 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium opacity-0 transition group-hover:opacity-100">
+              <span className="pointer-events-none absolute left-full top-1/2 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
                 {item.name}
                 {!item.enabled && " · Coming soon"}
               </span>
@@ -116,15 +114,6 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Settings */}
-      <button
-        disabled
-        title="Settings — Coming soon"
-        aria-label="Settings"
-        className="flex size-11 items-center justify-center rounded-lg text-muted opacity-50"
-      >
-        <Settings size={20} />
-      </button>
     </aside>
   );
 }

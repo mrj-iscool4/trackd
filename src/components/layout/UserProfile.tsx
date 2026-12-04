@@ -44,20 +44,20 @@ interface UserProfileProps {
 
 const menuItemClass = `
   flex w-full items-center gap-3 rounded-md
-  px-3 py-2.5 text-sm text-muted
+  px-3 py-2 text-sm text-muted
   transition-colors
   hover:bg-surface-hover hover:text-foreground
 `;
 
 const disabledItemClass = `
   flex w-full items-center gap-3 rounded-md
-  px-3 py-2.5 text-sm text-muted
+  px-3 py-2 text-sm text-muted
   cursor-not-allowed opacity-40
 `;
 
 const staffItemClass = `
   flex w-full items-center gap-3 rounded-md
-  px-3 py-2.5 text-sm font-medium text-red-400
+  px-3 py-2 text-sm font-medium text-red-400
   transition-colors hover:bg-red-500/10
 `;
 
@@ -135,7 +135,7 @@ export default function UserProfile({
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-2 sm:gap-3">
 
       {/* ── Notifications ── */}
 
@@ -162,7 +162,7 @@ export default function UserProfile({
           aria-expanded={open}
           aria-controls={open ? dropdownId : undefined}
           className={`
-            flex items-center gap-3 rounded-lg p-2
+            flex items-center gap-2 rounded-lg p-1.5 focus-visible:outline-2 focus-visible:outline-primary
             transition-colors hover:bg-surface
             ${open ? "bg-surface" : ""}
           `}
@@ -177,9 +177,9 @@ export default function UserProfile({
 
           {/* Display information */}
 
-          <div className="hidden min-w-0 text-left sm:block">
+          <div className="hidden min-w-0 text-left md:block">
 
-            <p className="max-w-40 truncate text-sm font-semibold">
+            <p className="max-w-32 truncate text-sm font-semibold">
               {user.displayName}
             </p>
 
@@ -211,12 +211,12 @@ export default function UserProfile({
           <div
             id={dropdownId}
             className="
-              absolute right-0 top-full z-50 mt-3
+              absolute right-0 top-full z-50 mt-2
               w-72 max-w-[calc(100vw-2rem)]
               max-h-[calc(100dvh-6rem)]
               overflow-y-auto rounded-xl
               border border-border bg-surface
-              shadow-xl
+              shadow-lg
             "
           >
 
@@ -269,9 +269,9 @@ export default function UserProfile({
 
               {/* Player progression */}
 
-              <div className="mt-4 rounded-lg border border-border bg-background p-3">
+              <div className="mt-4 border-t border-border pt-3">
 
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between">
 
                   <div className="flex items-center gap-2">
 
@@ -303,7 +303,7 @@ export default function UserProfile({
 
             {/* ── Account navigation ── */}
 
-            <div className="space-y-1 p-2">
+            <div className="space-y-0.5 p-2">
 
               {user.setupCompleted ? (
                 <Link
@@ -430,7 +430,7 @@ export default function UserProfile({
                   type="submit"
                   className="
                     flex w-full items-center gap-3
-                    rounded-md px-3 py-2.5
+                    rounded-md px-3 py-2
                     text-sm text-red-400
                     transition-colors
                     hover:bg-red-500/10
